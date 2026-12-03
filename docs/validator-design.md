@@ -161,6 +161,13 @@ checks require. And **a check whose inputs are unavailable reports `SKIPPED`, no
 `ERROR`** — so a species with BAMs but no VCF yet produces one honest finding
 about the missing VCF instead of a cascade of false sample mismatches.
 
+A skip must still never read as a pass when the input *should* have been there.
+A failed fetch, or an NCBI lookup that finds nothing for a declared accession,
+adds an `X001` warning, so the verdict is at best PASS WITH WARNINGS and
+`--stale` retries it. `birds/anser-fabalis` is why: NCBI had not yet indexed
+`GCA_965250395.1` on the day it was first validated, the miss was treated as a
+legitimate absence, and six assembly checks were skipped under a clean PASS.
+
 Check IDs are public API: CI configs will suppress them by ID. Retire, don't
 renumber — `CheckRegistry.retire()` records withdrawn IDs and refuses to
 re-register one, so a suppression can never silently start hiding a different
@@ -187,8 +194,9 @@ per-species line. Five checks were withdrawn into this model —
 (no `README.txt`) — which removed 104 of 177 findings, all of them descriptions
 rather than defects.
 
-Required artifacts are `raw_vcf`, `raw_vcf_index`, `bams`, `qc` and
-`callable_sites`.
+Required artifacts are `raw_vcf`, `vcf_index`, `bams`, `qc` and
+`callable_sites`. `vcf_index` is satisfied by a `.tbi` or `.csi` on either
+`raw.vcf.gz` or `filtered.vcf.gz` — see `G011`.
 
 Only `filtered_vcf` is *optional* in the recorded sense — absent for 56 of 69
 published species, and supplying it needs a pipeline run rather than a metadata
@@ -196,7 +204,9 @@ edit. That is the line: an absent file whose remedy is compute is inventory, and
 belongs on the status; an absent file whose remedy is an edit or a copy is a
 finding. The READMEs moved to the second category as `G017` and `G018` once it
 was clear that eleven of the twelve "missing" ones already existed on GenomeArk
-and simply had not been copied back.
+and simply had not been copied back. Those two were later retired in favour of
+`R022`: only the repo copy is the bioproject list, so only its absence is a
+defect, and GenomeArk's copy is not consulted at all.
 
 Nothing in `core.status` carries a severity or a policy, which is what lets the
 validator, a future status report and the readme generator share it.
@@ -232,7 +242,8 @@ not to give this tool write access.
 #### Repo side
 
 ```
-references/vgp_reference_genomes.csv     ← the VGP main-haplotype list (124 species)
+references/vgp_ordinal_list.csv          ← extract of the official VGP ordinal list (the authority)
+references/vgp_reference_genomes.csv     ← the older congen list (124 species), still accepted
 species/{clade}/{species-slug}/
     config.yaml        snpArcher v2 config; reference.name + reference.source are the keys
     sample_sheet.csv   sample_id,input_type,input  (+ optional library_id)
@@ -256,10 +267,28 @@ merges them. Every sample comparison must be over the **set of unique
 `sample_id` values**, never over row counts. Getting this wrong would
 false-positive on more than half the corpus.
 
-#### The VGP reference-genome list
+#### The VGP reference-genome lists
 
-Committed verbatim as `references/vgp_reference_genomes.csv` — 124 species,
-columns `ScientificName,QID,Accession.for.main.haplotype`.
+Two lists, merged into one entry per species (by NCBI taxid, falling back to
+name — the lists disagree on a few names, e.g. *Neovison* / *Neogale vison*):
+
+- **The VGP ordinal list** — the authority. `references/vgp_ordinal_list.csv`
+  is a committed extract of the official Google Sheet, written by
+  `congen vgp-list --refresh`, keeping only `order`, `scientific_name`,
+  `ncbi_taxid`, `accession` (main haplotype) and `refseq_accession`. The sheet
+  also carries contact names and email addresses, which do not belong in git.
+  Its accession cells are messy (submission IDs such as `SUB15542102`,
+  annotation labels such as `GCA_009764595.1-GB_2025_08_09`), so accessions are
+  extracted as `GC[AF]_#########.#` tokens. Committed rather than fetched at
+  validation time so a verdict changes only when the repo does, and a sheet
+  edit shows up as a diff.
+- **The older congen list** — `references/vgp_reference_genomes.csv`, the list
+  the corpus was first built against. Still accepted, because some species were
+  called against an assembly the ordinal list has since replaced; a match only
+  here is an `F025` note.
+
+The rest of this section describes the older file: 124 species, columns
+`ScientificName,QID,Accession.for.main.haplotype`.
 
 **The `QID` column holds NCBI taxonomy IDs, not Wikidata QIDs.** Verified against
 the NCBI datasets API: `65483` → *Podarcis raffonei*, `91951` → *Catharus
@@ -301,8 +330,8 @@ s3://genomeark/downstream_analyses/conservation_genomics/variant_calling/{ACCESS
   both disagree with the VCF. Comparing them catches upload drift, but only the
   VCF and BAM headers witness what actually ran.
 - **Match accessions allowing GCA/GCF equivalence**, resolved via the NCBI
-  `paired_assembly` field. With the VGP list in place, the *canonical* form is no
-  longer ambiguous — see `F021`.
+  `paired_assembly` field. That is for *finding* data; whether the declared
+  accession is right is `F020`'s exact match against the VGP lists.
 
 ### The htslib index-cache trap
 
@@ -380,7 +409,8 @@ verdict and a stock-take answer different questions.
 | `R014` | error | duplicate `(sample_id, input)` pairs — a genuinely repeated run |
 | `R015` | warn | `input` is a local filesystem path — not reproducible |
 | `R016` | warn | `sample_id` is not a BioSample accession (`SAMN`/`SAMEA`/`SAMD`) |
-| `R020` | warn | `README.txt` accession matches `reference.source` |
+| `R020` | warn | `README.txt` accession matches `reference.source` (GCA/GCF counterparts agree) |
+| `R022` | error | the species directory has a `README.txt` |
 
 `R014` is scoped to *pairs*: a repeated `sample_id` alone is expected.
 
@@ -397,12 +427,10 @@ to `R017` in tier 5.
 |---|---|---|
 | `G001` | error | accession prefix exists on S3 but published no objects |
 | `G010` | warn | `vcfs/raw.vcf.gz` present |
-| `G011` | error | `vcfs/raw.vcf.gz.tbi` present |
+| `G011` | error | `raw.vcf.gz` or `filtered.vcf.gz` has a `.tbi` or `.csi` index |
 | `G012` | error | `bams/` non-empty |
 | `G013` | error | every `bams/*.bam` has a matching `.csi` |
 | `G014` | error | no zero-byte objects in the data directories |
-| `G017` | warn | the repo and GenomeArk `README.txt` agree |
-| `G018` | warn | a `README.txt` exists on at least one side |
 | `G020` | warn | S3 accession is in the VGP list but has no repo species directory |
 | `G021` | warn | S3 accession is in neither the repo nor the VGP list — stray data |
 
@@ -416,12 +444,24 @@ be mid-flight, and the tool cannot know whether it was supposed to have finished
 so an error overclaims. It stays a finding because an upload that started and
 stopped is worth surfacing; `state: partial` explains the rest.
 
+**`G011` accepts either index, on either VCF.** snpArcher's long-contig mode
+indexes with CSI (tabix cannot address positions past 2^29 bp) and publishes
+only `filtered.vcf.gz.csi`, leaving `raw.vcf.gz` unindexed — the layout of
+`amphibians/pseudophryne-corroboree` and `mammals/sminthopsis-crassicaudata`.
+One indexed VCF is enough.
+
 **`G011` checks presence only.** An earlier draft also required the index to be
 no older than the VCF. That cannot work: S3 `LastModified` records upload order,
 not generation order, and `birds/hirundo-rustica`'s index is stamped one second
 before its VCF purely because that is the order they were pushed. The comparison
 was removed rather than given a fudge factor — it cannot distinguish a stale
 index from a normal upload.
+
+**`G017` and `G018` are retired.** What follows is why they existed. They were
+replaced by `R022` (the repo `README.txt` exists, an error) and by `E002`/`E003`
+becoming errors: `README.txt` is a mechanical summary of the sheet's SRA
+bioprojects, so what matters is whether the repo copy is present and correct,
+not whether GenomeArk's copy matches it.
 
 **`G017` and `G018` split what a bare "no README" note conflated.** Twelve
 species have no `README.txt` in the repo, but they are two different problems
@@ -534,23 +574,26 @@ assume the stronger claim.
 #### Tier 3b — reference canonicality (is it the *right* reference?)
 
 Tier 3a proves the data is self-consistent with whatever `config.yaml` declares.
-It cannot tell you the config declares the wrong assembly. The VGP list can.
+It cannot tell you the config declares the wrong assembly. The VGP lists can.
 
 | ID | Severity | Check |
 |---|---|---|
-| `F020` | error | `reference.source` is neither the VGP main-haplotype accession nor its GCA/GCF counterpart — a different assembly entirely |
-| `F021` | error | `reference.source` is the GCA/GCF counterpart of the VGP accession — same assembly, non-canonical accession form |
+| `F020` | error | `reference.source` exactly matches no accession either VGP list gives for the species |
+| `F025` | info | `reference.source` matches only the older congen list, not the ordinal list |
 | `F022` | error | species has no entry in the VGP list |
 | `F023` | warn | VGP `ScientificName` inconsistent with the species directory slug and `reference.name` |
 | `F024` | warn | NCBI `tax_id` for the accession differs from the VGP `QID` (taxid) column |
 
-`F021` is an error rather than a warning because the VGP list is now an
-authority and the fix is mechanical and unambiguous — normalize to the listed
-accession. Note this supersedes the earlier judgement, made before the list
-existed, that a GCA/GCF flip could only be a warning. The observation about where
-the data was actually found is now a status fact (`accession` and
-`accession_differs`) rather than the `G002` warning it used to be, leaving `F021`
-as the single normative claim about the config.
+**Exact matches only.** The ordinal list's main-haplotype (GCA) and RefSeq (GCF)
+accessions are both accepted outright, as is anything on the older congen list.
+A different version of a listed accession, or the GCA/GCF counterpart of one the
+lists do not name, is an `F020` error: accepting those would mean guessing what
+the lists meant. `F021` (GCF declared where the list had GCA) is retired — the
+ordinal list names both forms itself. Where the data was actually found remains
+a status fact (`accession` and `accession_differs`).
+
+`F025` is a note, not a warning: a species called against an assembly the
+ordinal list has since replaced is not wrong for it, but the gap is worth seeing.
 
 These five checks are cheap — one CSV read, one cached datasets-API call — and
 they caught two real errors on the first pass.
@@ -583,8 +626,8 @@ rule below.
 | ID | Severity | Check |
 |---|---|---|
 | `E001` | error | each `srr` input resolves to the `sample_id` biosample |
-| `E002` | warn | every run's bioproject is listed in `README.txt` |
-| `E003` | warn | a `README.txt` bioproject contributes no runs to the sheet |
+| `E002` | error | every run's bioproject is listed in `README.txt` (a README listing none fires too) |
+| `E003` | error | a `README.txt` bioproject contributes no runs to the sheet |
 | `R017` | error / info | an `srr` input names an SRA experiment: **error** if it expands to more than one run, **info** if it expands to exactly one |
 
 **NCBI, not ENA.** An earlier draft specified ENA's `filereport`, chosen during
@@ -651,7 +694,9 @@ by env var so CI can point at its own path.
 
 Disk cache under `~/.cache/congen/` holding NCBI assembly reports keyed by
 accession, S3 listings keyed by prefix with a short TTL, and parsed headers keyed
-by object **ETag** — so a re-upload invalidates naturally.
+by object **ETag** — so a re-upload invalidates naturally. An NCBI *hit* never
+expires; a *miss* is trusted for a day (`MISS_TTL`), because "not found" is
+exactly what a newly released assembly returns until NCBI indexes it.
 
 Budget per species: one delimited listing per subdirectory, one VCF header read,
 *n* BAM header reads. Full-corpus BAM header reads dominate, so default to
@@ -681,7 +726,7 @@ pass, and they are worth recording here because each was argued for at the time:
    sketch leaned toward `DATASET.md` to keep GitHub rendering `README.txt`. The
    decision went the other way: the rich document should be the front door.
    `README.txt` remains authoritative for the bioproject list and remains what
-   `R020`, `G017`, `G018` and `E002`/`E003` read.
+   `R020`, `R022` and `E002`/`E003` read.
 2. **The document is fully generated, in one managed region.** The sketch
    proposed per-section managed blocks. One region turns out to make an orphaned
    block unrepresentable when a species moves between document modes, which was

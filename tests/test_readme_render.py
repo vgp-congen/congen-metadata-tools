@@ -51,7 +51,7 @@ def finding(check, severity="warn", message="something"):
 
 
 def blocked_context():
-    return context(record=validation(state=ReportState.PASS_WITH_WARNINGS, findings=[finding("G017")]))
+    return context(record=validation(state=ReportState.PASS_WITH_WARNINGS, findings=[finding("R020")]))
 
 
 def wrong_context():

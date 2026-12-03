@@ -97,6 +97,22 @@ def _parse_listing(prefix: str, documents: list[ET.Element]) -> Listing:
     return Listing(prefix=prefix, subdirs=tuple(sorted(subdirs)), objects=tuple(objects))
 
 
+def indexed_vcf(inventory) -> str | None:
+    """The first published VCF that carries an index, raw before filtered.
+
+    One indexed VCF is enough: long-contig runs publish
+    ``filtered.vcf.gz.csi`` and leave ``raw.vcf.gz`` unindexed, and the
+    filtered calls are what a user would query by region anyway. Uses only
+    ``inventory.object``, so any inventory-shaped object will do.
+    """
+    for name in ("raw.vcf.gz", "filtered.vcf.gz"):
+        if not inventory.object("vcfs", name):
+            continue
+        if inventory.object("vcfs", f"{name}.tbi") or inventory.object("vcfs", f"{name}.csi"):
+            return name
+    return None
+
+
 @dataclass
 class AccessionInventory:
     """What one accession publishes, without touching the zarr stores."""
@@ -131,6 +147,17 @@ class AccessionInventory:
         if not self.vcfs:
             return set()
         return {o.name for o in self.vcfs.objects if o.name.endswith(".vcf.gz")}
+
+    def vcf_index(self, vcf_name: str) -> S3Object | None:
+        """The ``.tbi`` or ``.csi`` index of a VCF in ``vcfs/``, if either exists.
+
+        Long-contig snpArcher runs index with CSI; everything else with TBI.
+        TBI wins when both are present, so existing fingerprints are stable.
+        """
+        return self.object("vcfs", f"{vcf_name}.tbi") or self.object("vcfs", f"{vcf_name}.csi")
+
+    def indexed_vcf(self) -> str | None:
+        return indexed_vcf(self)
 
     def object(self, *path: str) -> S3Object | None:
         """Look up an object by its path relative to the accession."""

@@ -27,6 +27,7 @@ congen = "congen.core.cli:main"
 validate = "congen.tools.validate:tool"
 readme   = "congen.tools.readme:tool"
 citations = "congen.tools.citations:tool"
+vgp-list = "congen.tools.vgp_list:tool"
 
 [tool.setuptools.packages.find]
 where = ["src"]

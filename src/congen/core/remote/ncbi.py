@@ -56,20 +56,39 @@ class AssemblyInfo:
         return other in {self.accession, self.paired_accession}
 
 
+#: How long a cached *miss* is trusted, in seconds. Hits never expire: an
+#: assembly's dataset report and sequence report do not change once found.
+#:
+#: Misses used to be cached forever, which is how `birds/anser-fabalis`
+#: came to PASS with its assembly checks skipped: NCBI did not yet index
+#: `GCA_965250395.1` on the day it was first looked up, and that answer was
+#: replayed on every later run. A newly released assembly is exactly the
+#: case where "not found" is temporary. A day keeps a genuinely bad
+#: accession to one request per run-day.
+MISS_TTL = 24 * 60 * 60.0
+
+
+def _cached(cache: Cache, namespace: str, key: str):
+    """A cached hit, or a cached miss (``{}``) younger than `MISS_TTL`."""
+    hit = cache.get(namespace, key)
+    if hit == {}:
+        return cache.get(namespace, key, ttl=MISS_TTL)
+    return hit
+
+
 class Ncbi:
     def __init__(self, cache: Cache | None = None) -> None:
         self.cache = cache or Cache()
 
     def _report(self, accession: str) -> dict | None:
-        def fetch() -> dict:
-            url = f"{DATASETS_API}/genome/accession/{accession}/dataset_report"
-            payload = http.get_json(url)
-            reports = payload.get("reports") or []
-            # Cache the miss too: a bad accession stays bad, and a
-            # sentinel avoids re-requesting it once per run.
-            return reports[0] if reports else {}
-
-        report = self.cache.memoize(NAMESPACE, accession, fetch)
+        cached = _cached(self.cache, NAMESPACE, accession)
+        if cached is not None:
+            return cached or None
+        url = f"{DATASETS_API}/genome/accession/{accession}/dataset_report"
+        reports = http.get_json(url).get("reports") or []
+        # The miss is cached too, as `{}`, but only for `MISS_TTL`.
+        report = reports[0] if reports else {}
+        self.cache.set(NAMESPACE, accession, report)
         return report or None
 
     def assembly_report(self, accession: str) -> AssemblyReport | None:
@@ -82,7 +101,7 @@ class Ncbi:
         sanitized. A listing scrape remains as a fallback in case the
         naming rule ever shifts.
         """
-        cached = self.cache.get(REPORT_NAMESPACE, accession)
+        cached = _cached(self.cache, REPORT_NAMESPACE, accession)
         if cached is not None:
             return AssemblyReport.from_dict(cached) if cached else None
 

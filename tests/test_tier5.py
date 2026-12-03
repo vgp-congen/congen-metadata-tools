@@ -124,32 +124,35 @@ class TestE002AndE003:
         # contributing nothing is E003's business, checked separately.
         assert fire(context, "E002") == []
 
-    def test_an_undocumented_bioproject_warns(self, repo):
+    def test_an_undocumented_bioproject_is_an_error(self, repo):
         index = make_index(
             {"SRR1": [RunInfo(run="SRR1", biosample="SAMN18355762", bioproject="PRJNA9999999")]}
         )
         context = make_context(repo, self.SHEET, index)
         findings = registry.run(context, [registry.get("E002")])
-        assert findings[0].severity is Severity.WARN
+        assert findings[0].severity is Severity.ERROR
         assert "PRJNA9999999" in findings[0].detail
 
-    def test_an_idle_documented_bioproject_warns(self, repo):
+    def test_an_idle_documented_bioproject_is_an_error(self, repo):
         """The README cites two projects; only one contributes runs."""
         index = make_index(
             {"SRR1": [RunInfo(run="SRR1", biosample="SAMN18355762", bioproject="PRJNA1089471")]}
         )
         context = make_context(repo, self.SHEET, index)
         findings = registry.run(context, [registry.get("E003")])
-        assert findings[0].severity is Severity.WARN
+        assert findings[0].severity is Severity.ERROR
         assert "PRJNA715201" in findings[0].detail
 
-    def test_a_readme_citing_nothing_makes_no_claim(self, repo, tmp_path):
+    def test_a_readme_citing_nothing_leaves_every_run_undocumented(self, repo):
+        """README.txt should be exactly the sheet's bioprojects; none is wrong."""
         index = make_index(
             {"SRR1": [RunInfo(run="SRR1", biosample="SAMN18355762", bioproject="PRJNA1")]}
         )
         context = make_context(repo, self.SHEET, index)
         context.species.readme.bioprojects = []
-        assert fire(context, "E002", "E003") == []
+        assert fire(context, "E002", "E003") == [("E002", Severity.ERROR)]
+        findings = registry.run(context, [registry.get("E002")])
+        assert "README lists none" in findings[0].detail
 
     def test_without_a_readme_both_are_skipped(self, repo):
         index = make_index(

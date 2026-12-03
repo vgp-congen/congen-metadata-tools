@@ -110,7 +110,7 @@ def validation(**overrides) -> ValidationRecord:
         validated_at="2026-09-10T00:00:00Z",
         tool_version="test",
         catalog="sha256:deadbeef",
-        checks_run=["G017", "G018", "R020", "E001", "E002", "E003", "S001"],
+        checks_run=["R022", "R020", "E001", "E002", "E003", "S001"],
         checks_available=7,
         inputs={},
         data={"accession": ACCESSION, "published": True},

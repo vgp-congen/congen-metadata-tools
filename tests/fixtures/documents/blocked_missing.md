@@ -7,7 +7,7 @@ Population-genomic variant calls for 21 *Podarcis raffonei* samples ([NCBI taxon
 >
 > Metadata agrees with the data published on GenomeArk, with 1 warning to note.
 >
-> **Provenance incomplete** — no reviewed list of contributing BioProjects exists for this species, so it cannot yet be cited. (`G017`)
+> **Provenance incomplete** — no reviewed list of contributing BioProjects exists for this species, so it cannot yet be cited. (`R020`)
 >
 > See [References](#references).
 >
@@ -69,7 +69,7 @@ The callable-sites mask was built over depths 8–35× ([`coverage_thresholds.ts
 >
 > No reviewed list of contributing BioProjects exists in this repository, so there is nothing here to credit the people who generated the reads. Do not publish analyses of this dataset until that list exists.
 >
-> Reported by `G017` — see [`VALIDATION.md`](VALIDATION.md) for what that means and how to fix it.
+> Reported by `R020` — see [`VALIDATION.md`](VALIDATION.md) for what that means and how to fix it.
 
 ## Getting the data
 

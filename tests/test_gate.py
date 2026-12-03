@@ -166,21 +166,30 @@ class TestGateB:
         assert verdict.provenance is None
         assert verdict.unsound == ()
 
-    def test_g017_blocks_and_reads_as_missing_not_wrong(self, species_dir):
-        verdict = evaluate(species_dir, record(findings=[finding("G017", "warn")]))
+    def test_r022_blocks_and_reads_as_missing_not_wrong(self, species_dir):
+        """No repo README.txt: an error, so the document truncates too."""
+        verdict = evaluate(species_dir, record(findings=[finding("R022", "error")]))
+        assert not verdict.is_full
+        assert not verdict.cited
+        assert verdict.provenance is Provenance.MISSING
+        assert verdict.fired == ("R022",)
+
+    def test_r020_blocks_citations_but_not_the_document(self, species_dir):
+        verdict = evaluate(species_dir, record(findings=[finding("R020", "warn")]))
         assert verdict.is_full
         assert not verdict.cited
         assert verdict.provenance is Provenance.MISSING
-        assert verdict.fired == ("G017",)
+        assert verdict.fired == ("R020",)
 
     def test_e002_firing_reads_as_wrong(self, species_dir):
-        verdict = evaluate(species_dir, record(findings=[finding("E002", "warn")]))
+        verdict = evaluate(species_dir, record(findings=[finding("E002", "error")]))
         assert verdict.provenance is Provenance.WRONG
+        assert not verdict.is_full
 
     def test_a_skipped_wrongness_check_is_not_wrongness(self, species_dir):
         """The 14-species case, and the reason `provenance` inspects outcomes.
 
-        A species with no README.txt fires G017 and *skips* R020, E002 and
+        A species with no README.txt fires R022 and *skips* R020, E002 and
         E003 as a consequence. Calling that "the recorded list is
         incorrect" would assert something nobody established.
         """
@@ -188,7 +197,7 @@ class TestGateB:
             species_dir,
             record(
                 findings=[
-                    finding("G017", "warn"),
+                    finding("R022", "error"),
                     finding("R020", "skipped"),
                     finding("E002", "skipped"),
                     finding("E003", "skipped"),
@@ -197,7 +206,7 @@ class TestGateB:
         )
         assert not verdict.cited
         assert verdict.provenance is Provenance.MISSING
-        assert verdict.fired == ("G017",)
+        assert verdict.fired == ("R022",)
 
     def test_a_skipped_check_alone_still_blocks(self, species_dir):
         """"We could not check" is not "we checked"."""
@@ -222,7 +231,7 @@ class TestGateB:
 
     def test_gate_b_does_not_affect_the_mode(self, species_dir):
         """Provenance blocks one block, never the document."""
-        verdict = evaluate(species_dir, record(findings=[finding("G018", "warn")]))
+        verdict = evaluate(species_dir, record(findings=[finding("R020", "warn")]))
         assert verdict.mode is Mode.FULL
 
     def test_a_fired_check_carries_its_message(self, species_dir):
@@ -244,13 +253,13 @@ class TestGatingStates:
             s.check: s.outcome
             for s in gating_states(
                 record(
-                    checks_run=["G017", "G018", "R020"],
-                    findings=[finding("G017", "warn"), finding("G018", "skipped")],
+                    checks_run=["R022", "R020", "E002"],
+                    findings=[finding("R022", "error"), finding("E002", "skipped")],
                 )
             )
         }
-        assert states["G017"] is CheckOutcome.FIRED
-        assert states["G018"] is CheckOutcome.SKIPPED
+        assert states["R022"] is CheckOutcome.FIRED
+        assert states["E002"] is CheckOutcome.SKIPPED
         assert states["R020"] is CheckOutcome.PASSED
         assert states["E001"] is CheckOutcome.NOT_RUN
 
@@ -266,6 +275,6 @@ def test_the_gating_list_is_pinned():
     A renumbered ID would silently stop gating, so a change here must be
     deliberate enough to update this test.
     """
-    assert GATING_CHECKS == ("G017", "G018", "R020", "E001", "E002", "E003")
+    assert GATING_CHECKS == ("R022", "R020", "E001", "E002", "E003")
     assert WRONGNESS_CHECKS == {"E001", "E002", "E003"}
     assert WRONGNESS_CHECKS <= set(GATING_CHECKS)

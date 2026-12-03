@@ -357,16 +357,16 @@ class TestChecksReference:
 
     def test_entries_carry_severity_and_summary(self):
         out = self._render()
-        assert "**error** — reference.source is the VGP main-haplotype assembly" in out
+        assert "**error** — reference.source is an accession a VGP list gives for the species" in out
 
     def test_docstrings_become_the_explanation(self):
         out = self._render()
-        assert "The config names an assembly that is not the VGP reference." in out
+        assert "The config names an accession neither VGP list accepts." in out
 
     def test_every_docstring_paragraph_is_kept(self):
         """The headline is paragraph one; why it matters is paragraph two."""
         out = self._render()
-        assert "Not a GCA/GCF namespace variant of the right one" in out
+        assert "Exact matches only: a different version of a listed accession" in out
 
     def test_it_explains_what_skipped_means(self):
         """A skipped check is not a pass, and a reader must not read it as one."""

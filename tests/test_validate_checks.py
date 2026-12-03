@@ -8,6 +8,8 @@ produces.
 
 from __future__ import annotations
 
+import dataclasses
+
 from pathlib import Path
 
 import pytest
@@ -427,11 +429,11 @@ class TestTier2:
 class TestTier3bCanonicality:
     def test_canonical_accession_is_silent(self, repo):
         context = build(repo, "reptiles/podarcis-raffonei")
-        for check_id in ("F020", "F021", "F022", "F023"):
+        for check_id in ("F020", "F022", "F023", "F025"):
             assert run(context, check_id) == [], check_id
 
     def test_a_different_assembly_is_f020(self, repo):
-        """sturnus-vulgaris names a 2015 scaffold assembly, not the VGP one."""
+        """sturnus-vulgaris names a 2015 scaffold assembly, on neither list."""
         context = build(
             repo,
             "birds/sturnus-vulgaris",
@@ -446,27 +448,43 @@ class TestTier3bCanonicality:
         )
         findings = run(context, "F020")
         assert ids_and_severities(findings) == [("F020", Severity.ERROR)]
-        assert "GCA_052056855.1" in findings[0].message
+        assert "GCF_001447265.1" in findings[0].message
         assert "Scaffold" in findings[0].message
-        assert run(context, "F021") == []
+        assert "GCA_052056855.1" in findings[0].detail
+        assert run(context, "F025") == []
 
-    def test_the_counterpart_accession_is_f021(self, repo):
-        """grus-americana names the right assembly in the wrong namespace."""
-        context = build(
-            repo,
-            "birds/grus-americana",
-            ncbi_info=AssemblyInfo(
-                accession="GCF_028858705.1",
-                organism_name="Grus americana",
-                tax_id=9117,
-                paired_accession="GCA_028858705.1",
-            ),
-        )
-        findings = run(context, "F021")
-        assert ids_and_severities(findings) == [("F021", Severity.ERROR)]
-        assert "GCA_028858705.1" in findings[0].message
-        assert "confirmed by NCBI" in findings[0].detail
+    def test_the_ordinal_refseq_accession_is_accepted(self, repo):
+        """grus-americana declares the GCF the ordinal list gives as RefSeq."""
+        context = build(repo, "birds/grus-americana")
         assert run(context, "F020") == []
+        assert run(context, "F025") == []
+
+    def test_a_counterpart_the_lists_do_not_name_is_f020(self, repo):
+        """Exact matches only: GCF of a listed GCA is not implied."""
+        context = build(repo, "birds/anser-albifrons")
+        config = context.species.config
+        config.reference = dataclasses.replace(config.reference, source="GCF_976913865.1")
+        findings = run(context, "F020")
+        assert ids_and_severities(findings) == [("F020", Severity.ERROR)]
+
+    def test_a_different_version_is_f020(self, repo):
+        context = build(repo, "reptiles/podarcis-raffonei")
+        config = context.species.config
+        config.reference = dataclasses.replace(config.reference, source="GCA_027172205.2")
+        assert ids_and_severities(run(context, "F020")) == [("F020", Severity.ERROR)]
+
+    def test_an_older_congen_list_match_is_a_note(self, repo):
+        """Accepted, but only by the older list: F025, PASS WITH NOTES."""
+        context = build(repo, "reptiles/podarcis-raffonei")
+        context.vgp_entry = dataclasses.replace(
+            context.vgp_entry,
+            ordinal_accessions=frozenset({"GCA_999999999.1"}),
+            legacy_accessions=frozenset({"GCA_027172205.1"}),
+        )
+        assert run(context, "F020") == []
+        findings = run(context, "F025")
+        assert ids_and_severities(findings) == [("F025", Severity.INFO)]
+        assert "GCA_999999999.1" in findings[0].detail
 
     def test_a_species_absent_from_the_list_warns(self, repo):
         context = build(repo, "reptiles/podarcis-raffonei")
@@ -713,78 +731,107 @@ class TestStatusIsOnlyClaimedWhenChecked:
         assert context.upload_status.state is PublicationState.ABSENT
 
 
+class TestAnUnknownAssemblyIsNotAQuietSkip:
+    """birds/anser-fabalis: NCBI had not indexed its assembly yet, and the
+    validator skipped six checks and called the species PASS."""
+
+    def _gather(self, repo, monkeypatch, *, info, report=None):
+        from congen.core.cache import Cache
+        from congen.tools.validate.context import ASSEMBLY_REPORT, NCBI, ContextGatherer
+        from congen.tools.validate.runner import run_species
+
+        gatherer = ContextGatherer(cache=Cache(enabled=False))
+        monkeypatch.setattr(gatherer.ncbi, "assembly_info", lambda accession: info)
+        monkeypatch.setattr(gatherer.ncbi, "assembly_report", lambda accession: report)
+        checks = [registry.get("F024"), registry.get("F001")]
+        assert {NCBI, ASSEMBLY_REPORT} <= registry.required_context(checks)
+        findings, _ = run_species(
+            repo.load("reptiles/podarcis-raffonei"), gatherer, checks, vgp_list=repo.vgp_list
+        )
+        return findings
+
+    def test_unknown_to_ncbi_is_a_warning(self, repo, monkeypatch):
+        findings = self._gather(repo, monkeypatch, info=None)
+        notes = [f for f in findings if f.id == "X001"]
+        assert [f.severity for f in notes] == [Severity.WARN]
+        assert "GCA_027172205.1" in notes[0].message
+
+    def test_a_known_assembly_without_a_sequence_report_is_a_warning(self, repo, monkeypatch):
+        info = AssemblyInfo(accession="GCA_027172205.1", organism_name="Podarcis raffonei")
+        findings = self._gather(repo, monkeypatch, info=info, report=None)
+        notes = [f.message for f in findings if f.id == "X001"]
+        assert notes == ["no NCBI assembly report found for GCA_027172205.1"]
+
+
+class TestVcfIndex:
+    """G011: an index on either VCF, in either form, is enough."""
+
+    def _g011(self, repo, vcfs):
+        context = build(
+            repo,
+            "reptiles/podarcis-raffonei",
+            inventory=make_inventory("GCA_027172205.1", bams=["S1"], vcfs=vcfs),
+        )
+        return run(context, "G011"), context
+
+    def test_raw_tbi(self, repo):
+        assert self._g011(repo, ["raw.vcf.gz", "raw.vcf.gz.tbi"])[0] == []
+
+    def test_raw_csi(self, repo):
+        assert self._g011(repo, ["raw.vcf.gz", "raw.vcf.gz.csi"])[0] == []
+
+    def test_long_contig_layout_indexes_only_the_filtered_vcf(self, repo):
+        """pseudophryne-corroboree and sminthopsis-crassicaudata, as published."""
+        findings, context = self._g011(
+            repo, ["raw.vcf.gz", "filtered.vcf.gz", "filtered.vcf.gz.csi"]
+        )
+        assert findings == []
+        assert "vcf_index" in context.upload_status.present
+
+    def test_no_index_anywhere_is_an_error(self, repo):
+        findings, context = self._g011(repo, ["raw.vcf.gz", "filtered.vcf.gz"])
+        assert ids_and_severities(findings) == [("G011", Severity.ERROR)]
+        assert "vcf_index" in context.upload_status.missing
+
+    def test_an_index_without_its_vcf_does_not_count(self, repo):
+        findings, _ = self._g011(repo, ["raw.vcf.gz", "filtered.vcf.gz.csi"])
+        assert ids_and_severities(findings) == [("G011", Severity.ERROR)]
+
+
 class TestReadmeChecks:
-    """G017 and G018 split what was a bare "no README" note."""
+    """Only the repo README.txt matters; GenomeArk's copy is not consulted."""
 
-    def _context(self, repo, key, *, published: str | None, available=None):
-        context = build(
-            repo,
-            key,
-            inventory=make_inventory("GCA_1.1", bams=["S1"]),
-            published_readme=published,
-            available=available if available is not None else {S3, STATUS, CONFIG},
-        )
-        return context
+    def test_g017_and_g018_are_retired(self):
+        for check_id in ("G017", "G018"):
+            assert check_id not in registry
+            assert check_id in registry.retired
 
-    def test_matching_readmes_are_silent(self, repo):
-        species = repo.load("reptiles/podarcis-raffonei")
-        context = self._context(
-            repo, "reptiles/podarcis-raffonei", published=species.readme.text
-        )
-        assert run(context, "G017") == []
-        assert run(context, "G018") == []
+    def test_a_repo_readme_is_silent(self, repo):
+        context = build(repo, "reptiles/podarcis-raffonei", available={CONFIG})
+        assert run(context, "R022") == []
 
-    def test_published_but_not_in_the_repo(self, repo):
-        """Eleven species today: the file exists, nobody copied it back."""
-        context = self._context(
-            repo, "birds/sturnus-vulgaris", published="Species: Sturnus vulgaris\n"
-        )
-        findings = run(context, "G017")
-        assert ids_and_severities(findings) == [("G017", Severity.WARN)]
-        assert "not in the repo" in findings[0].message
-        assert "copy it" in findings[0].detail
-
-    def test_in_the_repo_but_not_published(self, repo):
-        context = self._context(repo, "reptiles/podarcis-raffonei", published=None)
-        findings = run(context, "G017")
-        assert ids_and_severities(findings) == [("G017", Severity.WARN)]
-        assert "does not publish" in findings[0].message
-
-    def test_both_present_but_differing(self, repo):
-        context = self._context(
-            repo, "reptiles/podarcis-raffonei", published="Species: Something else\n"
-        )
-        findings = run(context, "G017")
-        assert ids_and_severities(findings) == [("G017", Severity.WARN)]
-        assert "differ" in findings[0].message
-
-    def test_trailing_whitespace_is_not_a_difference(self, repo):
-        species = repo.load("reptiles/podarcis-raffonei")
-        context = self._context(
-            repo, "reptiles/podarcis-raffonei", published=species.readme.text + "\n\n"
-        )
-        assert run(context, "G017") == []
-
-    def test_neither_side_is_g018_not_g017(self, repo):
-        """G017 would read "no copies" as trivially in sync."""
-        context = self._context(repo, "birds/sturnus-vulgaris", published=None)
-        assert run(context, "G017") == []
-        findings = run(context, "G018")
-        assert ids_and_severities(findings) == [("G018", Severity.WARN)]
-        assert "which bioprojects" in findings[0].detail
-
-    def test_g018_fires_for_an_unpublished_species(self, repo):
-        """Writing one does not need the data: the bioprojects are in the sheet."""
-        context = build(
-            repo,
-            "birds/sturnus-vulgaris",
-            resolved_accession=None,
-            available={CONFIG, STATUS},
-        )
-        assert ids_and_severities(run(context, "G018")) == [("G018", Severity.WARN)]
-
-    def test_g018_is_skipped_when_genomeark_was_not_consulted(self, repo):
-        """Otherwise it would claim "nowhere" having looked in one place."""
+    def test_no_repo_readme_is_an_error(self, repo):
         context = build(repo, "birds/sturnus-vulgaris", available={CONFIG})
-        findings = registry.run(context, [registry.get("G018")])
-        assert [f.severity for f in findings] == [Severity.SKIPPED]
+        findings = run(context, "R022")
+        assert ids_and_severities(findings) == [("R022", Severity.ERROR)]
+        assert "README.txt" in findings[0].message
+
+    def test_r022_fires_without_published_data(self, repo):
+        """The bioprojects come from the sheet, so it need not wait on a run."""
+        context = build(repo, "birds/sturnus-vulgaris", resolved_accession=None, available=set())
+        assert ids_and_severities(run(context, "R022")) == [("R022", Severity.ERROR)]
+
+    def test_r020_accepts_the_namespace_counterpart(self, repo):
+        """README says GCA, config says GCF of the same assembly: agreement."""
+        context = build(repo, "reptiles/podarcis-raffonei")
+        config = context.species.config
+        config.reference = dataclasses.replace(config.reference, source="GCF_027172205.1")
+        assert context.readme.accession == "GCA_027172205.1"
+        assert run(context, "R020") == []
+
+    def test_r020_still_fires_for_a_different_assembly(self, repo):
+        context = build(repo, "reptiles/podarcis-raffonei")
+        config = context.species.config
+        config.reference = dataclasses.replace(config.reference, source="GCA_000000001.1")
+        assert ids_and_severities(run(context, "R020")) == [("R020", Severity.WARN)]
+

@@ -1,0 +1,8 @@
+order,scientific_name,ncbi_taxid,accession,refseq_accession
+m32,Balaenoptera ricei,2746895,GCA_028023285.1,GCF_028023285.1
+b1,Catharus ustulatus,91951,GCA_009819885.2,GCF_009819885.2
+b1,Sturnus vulgaris,9172,GCA_052056855.1,GCF_052056855.1
+b28,Grus americana,9117,GCA_028858705.1,GCF_028858705.1
+b47,Anser anser,8843,GCA_964211835.1,GCF_964211835.1
+b47,Anser albifrons,50365,GCA_976913865.1,
+r27,Podarcis raffonei,65483,GCA_027172205.1,GCF_027172205.1

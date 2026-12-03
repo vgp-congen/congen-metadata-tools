@@ -167,3 +167,30 @@ class TestAssemblyReportFetching:
         before = len(calls)
         assert client.assembly_report("GCA_027172205.1") is None
         assert len(calls) == before
+
+
+class TestMissExpiry:
+    """A miss is not forever: a new assembly may simply not be indexed yet."""
+
+    def test_a_miss_is_cached_within_the_ttl(self, offline):
+        assert offline.assembly_info("GCA_965250395.1") is None
+        assert offline.assembly_info("GCA_965250395.1") is None
+        assert len(offline.requested) == 1
+
+    def test_a_miss_is_retried_after_the_ttl(self, offline, monkeypatch):
+        assert offline.assembly_info("GCA_965250395.1") is None
+        import congen.core.cache as cache_module
+
+        later = cache_module.time.time() + ncbi_module.MISS_TTL + 1
+        monkeypatch.setattr(cache_module.time, "time", lambda: later)
+        assert offline.assembly_info("GCA_965250395.1") is None
+        assert len(offline.requested) == 2
+
+    def test_a_hit_never_expires(self, offline, monkeypatch):
+        assert offline.assembly_info("GCA_027172205.1") is not None
+        import congen.core.cache as cache_module
+
+        later = cache_module.time.time() + 10 * ncbi_module.MISS_TTL
+        monkeypatch.setattr(cache_module.time, "time", lambda: later)
+        assert offline.assembly_info("GCA_027172205.1") is not None
+        assert len(offline.requested) == 1

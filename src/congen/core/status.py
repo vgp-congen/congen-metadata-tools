@@ -16,18 +16,19 @@ from __future__ import annotations
 import enum
 from dataclasses import dataclass, field
 
+from congen.core.remote.genomeark import indexed_vcf
+
 #: Artifacts a finished publication is expected to have.
-REQUIRED_ARTIFACTS = ("raw_vcf", "raw_vcf_index", "bams", "qc", "callable_sites")
+REQUIRED_ARTIFACTS = ("raw_vcf", "vcf_index", "bams", "qc", "callable_sites")
 
 #: Artifacts that are optional on GenomeArk today, recorded but never
 #: judged. Only `filtered.vcf.gz` qualifies: it is a default GATK output
 #: some snpArcher versions omitted, and supplying it needs a pipeline run
 #: rather than a metadata edit, so it is inventory rather than a task.
 #:
-#: The READMEs used to be here and are not any more. An absent README is
-#: not a bare fact — either the two copies are out of sync (`G017`) or
-#: nobody has written one (`G018`) — and both have a direct fix, so they
-#: are findings.
+#: The READMEs used to be here and are not any more. A missing repo
+#: `README.txt` is a defect (`R022`); whether GenomeArk publishes a copy is
+#: recorded below but never judged, because the repo copy is the authority.
 OPTIONAL_ARTIFACTS = ("filtered_vcf",)
 
 #: Still recorded on the status, because the README checks read them.
@@ -133,8 +134,9 @@ def build_upload_status(
     present: set[str] = set()
     if inventory.object("vcfs", "raw.vcf.gz"):
         present.add("raw_vcf")
-    if inventory.object("vcfs", "raw.vcf.gz.tbi"):
-        present.add("raw_vcf_index")
+    if indexed_vcf(inventory):
+        # Either VCF's index will do; see `AccessionInventory.indexed_vcf`.
+        present.add("vcf_index")
     if inventory.bam_objects:
         present.add("bams")
     if "qc" in inventory.subdirs:

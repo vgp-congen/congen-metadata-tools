@@ -4,12 +4,18 @@ Tier 3a (milestone 3) proves the published data is self-consistent with
 whatever config.yaml declares. It cannot tell you the config declares the
 wrong assembly. The VGP reference-genome list can: it is the authority on
 which assembly a species should be called against.
+
+An accession is right when it exactly matches one the merged VGP list
+gives for the species: the ordinal list's main-haplotype or RefSeq
+accession (clean), or the older congen list's (a note, `F025`). Anything
+else is `F020`. `F021`, which policed GCA-versus-GCF form, is retired:
+the ordinal list names both forms itself.
 """
 
 from __future__ import annotations
 
 from congen.core.findings import Finding, Location, Severity
-from congen.core.metadata.vgp import slugify
+from congen.core.metadata.vgp import ListSource, VgpEntry, slugify
 from congen.tools.validate.context import CONFIG, NCBI, VGP, Context
 from congen.tools.validate.registry import check
 
@@ -23,72 +29,77 @@ def _assembly_label(context: Context) -> str:
     return f" ({', '.join(bits)})" if bits else ""
 
 
+def _accepted(entry: VgpEntry) -> str:
+    parts = []
+    if entry.ordinal:
+        parts.append(f"VGP ordinal list: {', '.join(sorted(entry.ordinal))}")
+    if entry.legacy_accessions:
+        parts.append(f"older congen list: {', '.join(sorted(entry.legacy_accessions))}")
+    return "; ".join(parts)
+
+
 @check(
     id="F020",
     tier="F",
     severity=Severity.ERROR,
-    summary="reference.source is the VGP main-haplotype assembly",
+    summary="reference.source is an accession a VGP list gives for the species",
     needs=(VGP, CONFIG),
 )
-def reference_is_the_vgp_assembly(context: Context) -> list[Finding]:
-    """The config names an assembly that is not the VGP reference.
+def reference_is_a_vgp_accession(context: Context) -> list[Finding]:
+    """The config names an accession neither VGP list accepts.
 
-    Not a GCA/GCF namespace variant of the right one — see `F021` for
-    that — but a different assembly altogether, so any run against it
-    used the wrong genome.
+    Exact matches only: a different version of a listed accession, or the
+    GCA/GCF counterpart of one the lists do not name, is still a mismatch.
+    Accepting those would mean guessing which assembly the lists meant.
     """
     entry = context.vgp_entry
     declared = context.declared_accession
-    if not entry or not declared:
+    if not entry or not declared or entry.source_of(declared):
         return []
-    if context.species.reference.same_assembly_as(entry.accession):
-        return []  # either exact, or the accession-form case F021 owns
     return [
         Finding(
             id="F020",
             severity=Severity.ERROR,
             subject=context.subject,
             message=(
-                f"config declares {declared}{_assembly_label(context)}, "
-                f"but the VGP assembly for {entry.scientific_name} is {entry.accession}"
+                f"config declares {declared}{_assembly_label(context)}, which no VGP "
+                f"list gives for {entry.scientific_name}"
             ),
-            detail="a different assembly, not an accession-namespace variant",
+            detail=f"accepted: {_accepted(entry)}",
             location=Location(context.config.path),
         )
     ]
 
 
 @check(
-    id="F021",
+    id="F025",
     tier="F",
-    severity=Severity.ERROR,
-    summary="reference.source uses the canonical accession form",
+    severity=Severity.INFO,
+    summary="reference.source is on the VGP ordinal list, not only the older congen list",
     needs=(VGP, CONFIG),
 )
-def reference_uses_canonical_accession(context: Context) -> list[Finding]:
-    """The GCA/GCF counterpart of the right assembly is still wrong.
+def reference_is_on_the_ordinal_list(context: Context) -> list[Finding]:
+    """Accepted, but only because the older congen list names it.
 
-    An error rather than a warning because the VGP list is an authority
-    and the fix is mechanical: normalize to the listed accession. Before
-    the list existed this could only be a warning.
+    Usually an assembly the ordinal list has since replaced with a newer
+    one. The run is not wrong for having used it, so this is a note rather
+    than a warning; it is recorded so the gap is visible.
     """
     entry = context.vgp_entry
     declared = context.declared_accession
-    if not entry or not declared or declared == entry.accession:
+    if not entry or entry.source_of(declared) is not ListSource.LEGACY:
         return []
-    if not context.species.reference.same_assembly_as(entry.accession):
-        return []  # F020 owns a genuinely different assembly
-
-    detail = "same assembly, non-canonical accession namespace"
-    info = context.ncbi_info
-    if info and info.names_same_assembly_as(entry.accession):
-        detail += "; confirmed by NCBI paired_assembly"
+    detail = (
+        f"the ordinal list gives {', '.join(sorted(entry.ordinal))}"
+        if entry.ordinal
+        else f"{entry.scientific_name} is not on the ordinal list"
+    )
     return [
         Finding(
-            id="F021",
-            severity=Severity.ERROR,
+            id="F025",
+            severity=Severity.INFO,
             subject=context.subject,
-            message=f"config declares {declared}; the VGP accession is {entry.accession}",
+            message=f"{declared} is on the older congen list but not the VGP ordinal list",
             detail=detail,
             location=Location(context.config.path),
         )
@@ -148,9 +159,11 @@ def species_names_agree(context: Context) -> list[Finding]:
         return []
 
     out: list[Finding] = []
-    expected = slugify(entry.scientific_name)
+    # Any name either list uses: they disagree on a few (the ordinal list
+    # has *Neogale vison* where the older one has *Neovison vison*).
+    known = entry.slugs | entry.binomial_slugs
     actual = context.species.slug
-    if actual not in {expected, entry.binomial_slug}:
+    if actual not in known:
         out.append(
             Finding(
                 id="F023",
@@ -169,7 +182,7 @@ def species_names_agree(context: Context) -> list[Finding]:
 
         if not ACCESSION_RE.match(name):  # R003 owns the accession case
             declared_slug = slugify(name.replace("_", " "))
-            if declared_slug not in {expected, entry.binomial_slug}:
+            if declared_slug not in known:
                 out.append(
                     Finding(
                         id="F023",

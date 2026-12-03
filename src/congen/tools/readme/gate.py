@@ -17,13 +17,13 @@ Severity measures metadata hygiene and `status.state` measures whether a
 dataset exists, and neither alone answers whether a document should be
 written.
 
-**This module asserts a policy the validator deliberately does not.**
-`G017` is a *warning* in `congen validate`, because the sequence data is
-sound — and that is the right call there. It is disqualifying *for
-publication* because `README.txt` is the sole source of the bioproject
-list, and therefore of every citation. Severity and publishability are
-different axes; this is where the second one is decided, written down
-rather than hidden inside a filter.
+Gate B reads the checks on the repo `README.txt`, which is the sole
+source of the bioproject list and therefore of every citation. Since
+`R022`, `E002` and `E003` became errors, a failure here also fails gate
+A — but the gate still names *which* provenance check fired, because
+"the list is missing" and "the list is wrong" want different wording.
+Severity and publishability remain different axes; this is where the
+second one is decided, written down rather than hidden inside a filter.
 """
 
 from __future__ import annotations
@@ -46,12 +46,15 @@ from congen.core.status import PublicationState
 #: list belongs in one place, is named in the document a failure blocks,
 #: and must be retired rather than renumbered. A renumbered ID would
 #: silently stop gating.
-GATING_CHECKS: tuple[str, ...] = ("G017", "G018", "R020", "E001", "E002", "E003")
+#:
+#: `G017` and `G018` gated here until they were retired in favour of
+#: `R022`: only the repo copy of `README.txt` matters.
+GATING_CHECKS: tuple[str, ...] = ("R022", "R020", "E001", "E002", "E003")
 
 #: The subset that says the bioproject list is *demonstrably wrong* rather
 #: than merely absent or unverifiable. Only these justify the stronger
 #: rendering, and only when they actually fired — for a species with no
-#: `README.txt` they are *skipped*, which is a consequence of `G017`, not
+#: `README.txt` they are *skipped*, which is a consequence of `R022`, not
 #: evidence that anything is incorrect.
 WRONGNESS_CHECKS: frozenset[str] = frozenset({"E001", "E002", "E003"})
 
@@ -179,7 +182,7 @@ class Verdict:
         """Gating checks that actually fired, as opposed to being unknown.
 
         The reason to name in a document: for a species with no README,
-        `G017` fired and `R020`/`E002`/`E003` are downstream consequences.
+        `R022` fired and `R020`/`E002`/`E003` are downstream consequences.
         """
         return tuple(
             state.check for state in self.gating if state.outcome is CheckOutcome.FIRED

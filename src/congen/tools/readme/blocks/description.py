@@ -10,6 +10,8 @@ records an intent, the VCF header records an execution.
 
 from __future__ import annotations
 
+from congen.core.metadata.vgp import ListSource, VgpEntry
+
 from ..format import details, table, thousands
 from . import Context, Rendered
 
@@ -101,10 +103,11 @@ def _deviations(context: Context, dataset, vcf: dict) -> list[tuple[str, str]]:
     odd one loud.
     """
     out = []
-    canonical = _canonical_accession(context)
-    if canonical and dataset.accession and canonical != dataset.accession:
+    entry = _vgp_entry(context)
+    if entry and dataset.accession and entry.source_of(dataset.accession) is not ListSource.ORDINAL:
+        listed = ", ".join(f"`{a}`" for a in sorted(entry.ordinal)) or "no assembly"
         out.append(
-            ("⚠︎ Not the VGP main haplotype", f"VGP lists `{canonical}` for this species")
+            ("⚠︎ Not on the VGP ordinal list", f"the ordinal list gives {listed} for this species")
         )
     ploidy = vcf.get("ploidy")
     if ploidy and str(ploidy) != "2":
@@ -120,14 +123,13 @@ def _deviations(context: Context, dataset, vcf: dict) -> list[tuple[str, str]]:
     return out
 
 
-def _canonical_accession(context: Context) -> str | None:
+def _vgp_entry(context: Context) -> VgpEntry | None:
     if context.vgp is None:
         return None
     entry = None
     if context.dataset.accession:
         entry = context.vgp.by_accession(context.dataset.accession)
-    entry = entry or context.vgp.by_slug(context.species.slug)
-    return entry.accession if entry else None
+    return entry or context.vgp.by_slug(context.species.slug)
 
 
 def _supplementary(assembly: dict, vcf: dict) -> list[tuple[str, str]]:

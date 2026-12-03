@@ -2,7 +2,18 @@
 
 from __future__ import annotations
 
-from congen.core.metadata.vgp import binomial_slug, load_vgp_list, slugify
+import pytest
+
+from congen.core.metadata.vgp import (
+    ListSource,
+    binomial_slug,
+    extract_ordinal_sheet,
+    load_ordinal_list,
+    load_vgp_list,
+    load_vgp_lists,
+    merge_lists,
+    slugify,
+)
 
 REL = "references/vgp_reference_genomes.csv"
 
@@ -126,3 +137,86 @@ class TestAgainstTheRealList:
             if vgp.by_slug(directory.name) is None
         ]
         assert unresolved == []
+
+
+class TestOrdinalList:
+    SHEET = (
+        "Order #,Lineage,Scientific Name,NCBI taxon ID,Accession # for main haplotype,"
+        "RefSeq annotation main haplotype,Primary contact\n"
+        "m1,Mammals,Neogale vison,452646,GCA_964106545.1,,Someone <a@b.org>\n"
+        "b1,Birds,Grus americana,9117,GCA_028858705.1,GCF_028858705.1,x\n"
+        "b2,Birds,Pending bird,1,SUB15542102,,x\n"
+        "b3,Birds,Annotated bird,2,,GCA_009764595.1-GB_2025_08_09,x\n"
+    )
+
+    def test_extract_keeps_only_the_needed_columns(self):
+        extract = extract_ordinal_sheet(self.SHEET)
+        assert extract.splitlines()[0] == "order,scientific_name,ncbi_taxid,accession,refseq_accession"
+        assert "@" not in extract
+        assert "Lineage" not in extract and "Mammals" not in extract
+
+    def test_extract_pulls_accession_tokens_out_of_messy_cells(self):
+        lines = extract_ordinal_sheet(self.SHEET).splitlines()
+        assert "b3,Annotated bird,2,,GCA_009764595.1" in lines
+        # A submission ID is not an accession, and a row with none is dropped.
+        assert not any("Pending bird" in line for line in lines)
+
+    def test_extract_is_stable(self):
+        assert extract_ordinal_sheet(self.SHEET) == extract_ordinal_sheet(self.SHEET)
+
+    def test_both_columns_are_ordinal_accessions(self, tmp_path):
+        path = tmp_path / "o.csv"
+        path.write_text(extract_ordinal_sheet(self.SHEET))
+        vgp = load_ordinal_list(path)
+        entry = vgp.by_accession("GCF_028858705.1")
+        assert entry.scientific_name == "Grus americana"
+        assert entry.source_of("GCA_028858705.1") is ListSource.ORDINAL
+        assert entry.source_of("GCF_028858705.1") is ListSource.ORDINAL
+        assert entry.source_of("GCA_028858705.2") is None
+
+    def test_extract_refuses_a_sheet_missing_a_column(self):
+        with pytest.raises(ValueError):
+            extract_ordinal_sheet("Scientific Name,NCBI taxon ID\nX y,1\n")
+
+
+class TestMerge:
+    def _lists(self, tmp_path, legacy_rows):
+        ordinal = tmp_path / "o.csv"
+        ordinal.write_text(extract_ordinal_sheet(TestOrdinalList.SHEET))
+        legacy = tmp_path / "l.csv"
+        legacy.write_text("ScientificName,QID,Accession.for.main.haplotype\n" + legacy_rows)
+        return merge_lists(load_ordinal_list(ordinal), load_vgp_list(legacy))
+
+    def test_legacy_joins_by_taxid_across_a_name_change(self, tmp_path):
+        vgp = self._lists(tmp_path, "Neovison vison,452646,GCA_964106545.1\n")
+        entry = vgp.by_slug("neovison-vison")
+        assert entry is not None and entry is vgp.by_slug("neogale-vison")
+        assert entry.source_of("GCA_964106545.1") is ListSource.ORDINAL
+
+    def test_an_accession_only_on_the_legacy_list_is_legacy(self, tmp_path):
+        vgp = self._lists(tmp_path, "Grus americana,9117,GCA_000000042.1\n")
+        entry = vgp.by_slug("grus-americana")
+        assert entry.source_of("GCA_000000042.1") is ListSource.LEGACY
+        assert entry.source_of("GCF_028858705.1") is ListSource.ORDINAL
+        assert entry.accession == "GCA_028858705.1"  # the ordinal one is preferred
+        assert vgp.by_accession("GCA_000000042.1") is entry
+
+    def test_a_species_only_on_the_legacy_list_is_kept(self, tmp_path):
+        vgp = self._lists(tmp_path, "Thunnus albacares,8236,GCA_914725855.1\n")
+        entry = vgp.by_slug("thunnus-albacares")
+        assert entry.source_of("GCA_914725855.1") is ListSource.LEGACY
+
+    def test_the_fixture_repo_merges_both_files(self, metadata_root):
+        vgp = load_vgp_lists(metadata_root)
+        assert vgp.issues == []
+        entry = vgp.by_slug("grus-americana")
+        assert entry.source_of("GCF_028858705.1") is ListSource.ORDINAL
+
+    def test_a_missing_ordinal_file_is_reported(self, tmp_path):
+        (tmp_path / "references").mkdir()
+        (tmp_path / "references" / "vgp_reference_genomes.csv").write_text(
+            "ScientificName,QID,Accession.for.main.haplotype\nX y,1,GCA_000000001.1\n"
+        )
+        vgp = load_vgp_lists(tmp_path)
+        assert "missing_file" in {i.code for i in vgp.issues}
+        assert vgp.by_slug("x-y").source_of("GCA_000000001.1") is ListSource.LEGACY
