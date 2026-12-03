@@ -138,3 +138,56 @@ class TestApiKey:
         monkeypatch.delenv("NCBI_API_KEY", raising=False)
         offline.lookup(["SRR28065797"])
         assert "api_key" not in offline.calls[0][1]
+
+
+BIOSAMPLE_XML = """<?xml version="1.0" ?>
+<BioSampleSet>
+<BioSample access="public" id="16477092" accession="SAMN16477092">
+  <Links>
+    <Link type="url" label="GEO">http://example.org</Link>
+    <Link type="entrez" target="bioproject" label="PRJNA669839">669839</Link>
+  </Links>
+</BioSample>
+<BioSample access="public" id="1" accession="SAMN00000001">
+  <Links>
+    <Link type="entrez" target="bioproject" label="PRJNA1">1</Link>
+    <Link type="entrez" target="bioproject" label="PRJNA2">2</Link>
+  </Links>
+</BioSample>
+</BioSampleSet>
+"""
+
+
+class TestBiosampleLinks:
+    def test_parses_bioproject_links_only(self):
+        links = sra_module.parse_biosample_links(BIOSAMPLE_XML)
+        assert links["SAMN16477092"] == {"PRJNA669839"}
+        assert links["SAMN00000001"] == {"PRJNA1", "PRJNA2"}
+
+    def test_lookup_is_one_request_and_cached(self, monkeypatch, tmp_path):
+        calls = []
+
+        def fake_post_text(url, fields, **kwargs):
+            calls.append(fields["id"])
+            return BIOSAMPLE_XML
+
+        monkeypatch.setattr(sra_module.http, "post_text", fake_post_text)
+        client = Sra(Cache(directory=tmp_path))
+        first = client.biosample_bioprojects(["SAMN16477092", "SAMN99999999"])
+        assert first == {"SAMN16477092": {"PRJNA669839"}, "SAMN99999999": frozenset()}
+        assert calls == ["SAMN16477092,SAMN99999999"]
+        client.biosample_bioprojects(["SAMN16477092", "SAMN99999999"])
+        assert len(calls) == 1
+
+
+class TestMissExpiry:
+    def test_a_miss_is_retried_after_the_ttl(self, offline, monkeypatch):
+        import congen.core.cache as cache_module
+
+        offline.lookup(["SRR99999999"])
+        before = len(offline.calls)
+        later = cache_module.time.time() + sra_module.MISS_TTL + 1
+        monkeypatch.setattr(cache_module.time, "time", lambda: later)
+        index = offline.lookup(["SRR99999999"])
+        assert index.missing == ("SRR99999999",)
+        assert len(offline.calls) > before

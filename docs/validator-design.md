@@ -627,7 +627,7 @@ rule below.
 |---|---|---|
 | `E001` | error | each `srr` input resolves to the `sample_id` biosample |
 | `E002` | error | every run's bioproject is listed in `README.txt` (a README listing none fires too) |
-| `E003` | error | a `README.txt` bioproject contributes no runs to the sheet |
+| `E003` | error | a `README.txt` bioproject contributes no runs to the sheet (a run SRA cannot resolve counts for the projects its biosample links to) |
 | `R017` | error / info | an `srr` input names an SRA experiment: **error** if it expands to more than one run, **info** if it expands to exactly one |
 
 **NCBI, not ENA.** An earlier draft specified ENA's `filereport`, chosen during
@@ -696,7 +696,9 @@ Disk cache under `~/.cache/congen/` holding NCBI assembly reports keyed by
 accession, S3 listings keyed by prefix with a short TTL, and parsed headers keyed
 by object **ETag** — so a re-upload invalidates naturally. An NCBI *hit* never
 expires; a *miss* is trusted for a day (`MISS_TTL`), because "not found" is
-exactly what a newly released assembly returns until NCBI indexes it.
+exactly what a newly released assembly returns until NCBI indexes it. SRA run
+lookups and BioSample links follow the same rule: an unreleased run is a miss
+today and a hit after release.
 
 Budget per species: one delimited listing per subdirectory, one VCF header read,
 *n* BAM header reads. Full-corpus BAM header reads dominate, so default to
