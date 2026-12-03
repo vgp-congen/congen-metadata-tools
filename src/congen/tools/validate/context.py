@@ -20,7 +20,7 @@ from congen.core.cache import Cache
 from pathlib import Path
 
 from congen.core.metadata.loaders import parse_sample_sheet_bytes
-from congen.core.metadata.models import SampleSheet, SpeciesMetadata
+from congen.core.metadata.models import BIOSAMPLE_RE, SampleSheet, SpeciesMetadata
 from congen.core.metadata.vgp import VgpEntry, VgpReferenceList
 from congen.core.remote.genomeark import AccessionInventory, GenomeArk
 from congen.core.remote.headers import BamHeader, VcfHeader, read_bam_header, read_vcf_header
@@ -252,6 +252,24 @@ class ContextGatherer:
             context.gather_notes.append(f"SRA lookup failed: {exc}")
             return
         context.available.add(SRA)
+
+        # A run SRA does not know may still be attributable: its biosample
+        # links to the project it was deposited under. E003 needs that, or
+        # it calls a correctly cited project idle.
+        missing = set(context.sra.missing)
+        biosamples = {
+            row.sample_id
+            for row in context.species.sheet.rows
+            if row.input in missing and BIOSAMPLE_RE.match(row.sample_id)
+        }
+        if not biosamples:
+            return
+        try:
+            context.sra.unresolved_biosample_bioprojects = self.sra.biosample_bioprojects(
+                biosamples
+            )
+        except Exception as exc:  # noqa: BLE001 - reported, not fatal
+            context.gather_notes.append(f"BioSample lookup failed: {exc}")
 
     def _gather_assembly_report(self, context: Context) -> None:
         accession = context.declared_accession

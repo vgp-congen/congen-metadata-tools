@@ -21,6 +21,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from typing import Iterable, Sequence
 
@@ -29,6 +30,13 @@ from congen.core.cache import Cache
 
 EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 NAMESPACE = "sra-runinfo"
+BIOSAMPLE_NAMESPACE = "biosample-bioprojects"
+
+#: How long a cached *miss* is trusted, in seconds; hits never expire.
+#: A run SRA does not know yet is often one that is simply not released
+#: (`mammals/balaenoptera-ricei` has 24), and a permanent miss would keep
+#: `E001` firing after release until someone cleared the cache.
+MISS_TTL = 24 * 60 * 60.0
 
 #: Accessions per esearch term. Large enough that the corpus is a handful
 #: of round trips, small enough to stay inside eutils' term limits.
@@ -80,6 +88,19 @@ class RunIndex:
     @property
     def bioprojects(self) -> set[str]:
         return {r.bioproject for r in self.all_runs if r.bioproject}
+
+    #: For sheet rows whose input SRA does not know: biosample -> the
+    #: bioprojects NCBI BioSample links it to. Filled by the gatherer, not
+    #: by `Sra.lookup`, since it is keyed by the sheet's biosample.
+    unresolved_biosample_bioprojects: dict[str, frozenset[str]] = field(default_factory=dict)
+
+    @property
+    def unresolved_bioprojects(self) -> set[str]:
+        """Bioprojects reachable only through runs SRA cannot show."""
+        out: set[str] = set()
+        for projects in self.unresolved_biosample_bioprojects.values():
+            out |= projects
+        return out
 
 
 def _batched(items: Sequence[str], size: int) -> Iterable[Sequence[str]]:
@@ -156,6 +177,15 @@ class Sra:
             return []
         return self._efetch_runinfo(uids)
 
+    def biosample_bioprojects(self, biosamples: Iterable[str]) -> dict[str, frozenset[str]]:
+        """Bioprojects each BioSample links to, via one `efetch` per batch.
+
+        Used only for runs SRA cannot resolve — suppressed or not yet
+        released — where the biosample is the remaining evidence of which
+        project the reads came from.
+        """
+        return _biosample_links(self, biosamples)
+
     def lookup(self, accessions: Iterable[str]) -> RunIndex:
         """Resolve run and experiment accessions to their runs.
 
@@ -168,6 +198,8 @@ class Sra:
 
         for accession in wanted:
             cached = self.cache.get(NAMESPACE, accession)
+            if cached == []:
+                cached = self.cache.get(NAMESPACE, accession, ttl=MISS_TTL)
             if cached is None:
                 pending.append(accession)
             elif cached:
@@ -198,3 +230,42 @@ class Sra:
 
         index.missing = tuple(a for a in wanted if not index.resolved.get(a))
         return index
+
+
+def parse_biosample_links(xml_text: str) -> dict[str, frozenset[str]]:
+    """BioSample accession -> the bioproject accessions it links to."""
+    out: dict[str, frozenset[str]] = {}
+    root = ET.fromstring(xml_text)
+    for sample in root.iter("BioSample"):
+        accession = sample.get("accession")
+        if not accession:
+            continue
+        projects = {
+            link.get("label")
+            for link in sample.iter("Link")
+            if link.get("target") == "bioproject" and link.get("label")
+        }
+        out[accession] = frozenset(projects)
+    return out
+
+
+def _biosample_links(sra: "Sra", biosamples: Iterable[str]) -> dict[str, frozenset[str]]:
+    wanted = sorted({b.strip() for b in biosamples if b and b.strip()})
+    out: dict[str, frozenset[str]] = {}
+    pending: list[str] = []
+    for biosample in wanted:
+        cached = sra.cache.get(BIOSAMPLE_NAMESPACE, biosample)
+        if cached == []:
+            cached = sra.cache.get(BIOSAMPLE_NAMESPACE, biosample, ttl=MISS_TTL)
+        if cached is None:
+            pending.append(biosample)
+        else:
+            out[biosample] = frozenset(cached)
+    for batch in _batched(pending, sra.batch_size):
+        params = {"db": "biosample", "id": ",".join(batch), **sra._api_key_params()}
+        found = parse_biosample_links(http.post_text(f"{EUTILS}/efetch.fcgi", params))
+        for biosample in batch:
+            projects = found.get(biosample, frozenset())
+            out[biosample] = projects
+            sra.cache.set(BIOSAMPLE_NAMESPACE, biosample, sorted(projects))
+    return out

@@ -164,6 +164,43 @@ class TestE002AndE003:
             assert [f.severity for f in findings] == [Severity.SKIPPED], check_id
 
 
+class TestE003UnresolvedRuns:
+    """A README citing the project an unreleased run came from is right."""
+
+    SHEET = (
+        "sample_id,input_type,input\n"
+        "SAMN18355762,srr,SRR1\n"
+        "SAMN00000002,srr,SRR404\n"
+    )
+
+    def _context(self, repo, links):
+        index = make_index(
+            {
+                "SRR1": [RunInfo(run="SRR1", biosample="SAMN18355762", bioproject="PRJNA1089471")],
+                "SRR404": [],
+            }
+        )
+        index.unresolved_biosample_bioprojects = links
+        return make_context(repo, self.SHEET, index)
+
+    def test_a_project_linked_through_the_biosample_is_not_idle(self, repo):
+        # The fixture README cites PRJNA1089471 and PRJNA715201.
+        context = self._context(repo, {"SAMN00000002": frozenset({"PRJNA715201"})})
+        assert fire(context, "E003") == []
+        # The unresolved run is still E001's business.
+        assert ("E001", Severity.ERROR) in fire(context, "E001")
+
+    def test_an_unrelated_link_does_not_excuse(self, repo):
+        context = self._context(repo, {"SAMN00000002": frozenset({"PRJNA9"})})
+        assert fire(context, "E003") == [("E003", Severity.ERROR)]
+
+    def test_links_never_add_a_project_e002_demands(self, repo):
+        context = self._context(
+            repo, {"SAMN00000002": frozenset({"PRJNA715201", "PRJNA_UMBRELLA1"})}
+        )
+        assert fire(context, "E002") == []
+
+
 class TestR017:
     """Error on genuine ambiguity, info on an imprecise name."""
 
@@ -222,3 +259,35 @@ class TestR017:
         context = make_context(repo, "sample_id,input_type,input\nSAMEA1,srr,ERX404\n", index)
         assert fire(context, "R017") == []
         assert fire(context, "E001") == [("E001", Severity.ERROR)]
+
+
+def test_the_gatherer_looks_up_biosamples_only_for_unresolved_runs(repo, monkeypatch):
+    from congen.core.cache import Cache
+    from congen.tools.validate.context import ContextGatherer
+
+    species = repo.load("reptiles/podarcis-raffonei")
+    species.sheet.rows = parse_sample_sheet(
+        "sample_id,input_type,input\nSAMN18355762,srr,SRR1\nSAMN00000002,srr,SRR404\n",
+        species.sheet.path,
+    ).rows
+    gatherer = ContextGatherer(cache=Cache(enabled=False))
+    asked = []
+    monkeypatch.setattr(
+        gatherer.sra,
+        "lookup",
+        lambda accessions: make_index(
+            {
+                "SRR1": [RunInfo(run="SRR1", biosample="SAMN18355762", bioproject="PRJNA1")],
+                "SRR404": [],
+            }
+        ),
+    )
+
+    def links(biosamples):
+        asked.append(set(biosamples))
+        return {"SAMN00000002": frozenset({"PRJNA715201"})}
+
+    monkeypatch.setattr(gatherer.sra, "biosample_bioprojects", links)
+    context = gatherer.gather(species, {SRA, SHEET})
+    assert asked == [{"SAMN00000002"}]
+    assert context.sra.unresolved_bioprojects == {"PRJNA715201"}

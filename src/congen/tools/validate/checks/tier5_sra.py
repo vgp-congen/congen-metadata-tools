@@ -137,13 +137,21 @@ def documented_bioprojects_contribute(context: Context) -> list[Finding]:
     Often the RefSeq genome-assembly BioProject, which by definition
     holds no runs; the reads live under a separate raw-reads project.
     Frequently appears alongside `E002`, as two views of one mistake.
+
+    A run SRA cannot resolve — suppressed, or not yet released — still
+    counts for the project its biosample links to. Without that, a README
+    correctly citing the project those runs came from reads as idle:
+    `fishes/haplochromis-burtoni` and `mammals/balaenoptera-ricei` both
+    did. `E001` still reports the unresolved runs themselves. The links
+    only excuse; they never add a project `E002` would then demand, since
+    a biosample can also link to umbrella projects that hold no reads.
     """
     assert context.sra and context.readme
     documented = set(context.readme.bioprojects)
     if not documented:
         return []
 
-    observed = context.sra.bioprojects
+    observed = context.sra.bioprojects | context.sra.unresolved_bioprojects
     idle = documented - observed
     if not idle:
         return []
