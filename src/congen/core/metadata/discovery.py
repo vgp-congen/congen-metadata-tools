@@ -10,9 +10,8 @@ from typing import Iterator
 from congen.core.metadata.loaders import load_config, load_readme, load_sample_sheet
 from congen.core.metadata.models import SpeciesMetadata
 from congen.core.metadata.vgp import (
-    DEFAULT_RELATIVE_PATH,
     VgpReferenceList,
-    load_vgp_list,
+    load_vgp_lists,
 )
 
 ENV_ROOT = "CONGEN_METADATA_ROOT"
@@ -144,4 +143,4 @@ class SpeciesRepo:
 
     @cached_property
     def vgp_list(self) -> VgpReferenceList:
-        return load_vgp_list(self.root / DEFAULT_RELATIVE_PATH)
+        return load_vgp_lists(self.root)

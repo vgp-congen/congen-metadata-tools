@@ -82,7 +82,6 @@ class Context:
     bam_headers_complete: bool = False
     qc_samples: list[str] | None = None
     s3_sheet: SampleSheet | None = None
-    published_readme: str | None = None
     ncbi_info: AssemblyInfo | None = None
     assembly_report: AssemblyReport | None = None
     contig_map: ContigMap | None = None
@@ -232,6 +231,13 @@ class ContextGatherer:
         if info:
             context.ncbi_info = info
             context.available.add(NCBI)
+        else:
+            # Not a quiet skip. Every corpus accession is an NCBI assembly,
+            # so "unknown" means either a bad accession or one NCBI has not
+            # indexed yet — and either way the checks that needed it did
+            # not run. As a note it becomes an X001 warning, so the verdict
+            # cannot be a clean PASS and `--stale` retries it.
+            context.gather_notes.append(f"NCBI has no dataset report for {accession}")
 
     def _gather_sra(self, context: Context) -> None:
         """Resolve every SRA accession the sheet names, in batches."""
@@ -259,17 +265,10 @@ class ContextGatherer:
         if report and report.sequences:
             context.assembly_report = report
             context.available.add(ASSEMBLY_REPORT)
-
-    def _gather_published_readme(self, context: Context) -> None:
-        """Always fetched when S3 was listed: it is 200 bytes and two checks want it."""
-        assert context.inventory
-        obj = context.inventory.object("README.txt")
-        if not obj or obj.is_empty:
-            return
-        try:
-            context.published_readme = http.get_text(obj.url)
-        except Exception as exc:  # noqa: BLE001
-            context.gather_notes.append(f"could not read published README.txt: {exc}")
+        elif context.ncbi_info:
+            # NCBI knows the assembly but its sequence report could not be
+            # found. The unknown-assembly case is already noted above.
+            context.gather_notes.append(f"no NCBI assembly report found for {accession}")
 
     def _gather_contig_map(self, context: Context) -> None:
         assert context.inventory
@@ -322,7 +321,6 @@ class ContextGatherer:
             self._gather_s3_sheet(context)
         if CONTIG_MAP in required:
             self._gather_contig_map(context)
-        self._gather_published_readme(context)
 
     def _gather_vcf_header(self, context: Context) -> None:
         assert context.inventory

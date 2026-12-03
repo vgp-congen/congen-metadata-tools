@@ -233,10 +233,13 @@ def sample_ids_are_biosamples(context: Context) -> list[Finding]:
     needs=(README, CONFIG),
 )
 def readme_accession_matches(context: Context) -> list[Finding]:
+    """GCA in one and GCF in the other is the same assembly, so it agrees."""
     readme = context.readme
     assert readme is not None
     declared = context.species.reference.source
     if not readme.accession or not declared or readme.accession == declared:
+        return []
+    if context.species.reference.same_assembly_as(readme.accession):
         return []
     return [
         Finding(
@@ -247,5 +250,36 @@ def readme_accession_matches(context: Context) -> list[Finding]:
                 f"README.txt says {readme.accession}, config says {declared}"
             ),
             location=Location(readme.path),
+        )
+    ]
+
+
+@check(
+    id="R022",
+    tier="R",
+    severity=Severity.ERROR,
+    summary="the species directory has a README.txt",
+    needs=(),
+)
+def readme_is_present(context: Context) -> list[Finding]:
+    """The repo `README.txt` is the bioproject list, and so every citation.
+
+    Only the repo copy counts. Whether GenomeArk publishes one is
+    irrelevant: the published copy is downstream of this one, and without
+    this one `E002`/`E003` have nothing to check the sheet against.
+
+    Fires for unpublished species too. The bioprojects come from the
+    sample sheet, so writing the README does not wait on the data.
+    """
+    if context.readme is not None:
+        return []
+    return [
+        Finding(
+            id="R022",
+            severity=Severity.ERROR,
+            subject=context.subject,
+            message="no README.txt in the species directory",
+            detail="it records which bioprojects the samples come from; generate it from the sheet",
+            location=Location(context.species.path),
         )
     ]

@@ -11,13 +11,14 @@ shared architecture and `congen validate`;
 
 ## Status
 
-Three tools, all built.
+Four tools, all built.
 
 | Tool | What it does | Writes |
 |---|---|---|
-| `congen validate` | cross-checks the metadata against GenomeArk. 44 checks over tiers 0–4, plus tier 5 behind `--check-sra`, and `G020`/`G021` at corpus level | validation reports, behind `--write-reports` |
+| `congen validate` | cross-checks the metadata against GenomeArk. Checks over tiers 0–4, plus tier 5 behind `--check-sra`, and `G020`/`G021` at corpus level | validation reports, behind `--write-reports` |
 | `congen readme` | harvests GenomeArk, NCBI, the QC tables and SRA into `dataset.json`, then renders a `README.md` per species | `dataset.json`, `README.md` |
 | `congen citations` | proposes publication citations for contributing BioProjects, and files the ones a human accepts | the review queue and the citation record |
+| `congen vgp-list` | refreshes the committed extract of the official VGP ordinal list, and reports how the corpus matches it | `references/vgp_ordinal_list.csv`, behind `--refresh` |
 
 Every generated file is **idempotent**: regenerating without an input change
 writes nothing. That is what makes the automatic rebuild in `congen-metadata`
@@ -80,6 +81,19 @@ congen citations --collect   # offline: file decided blocks into the record
 Review by editing `references/citations-review.md` and **deleting the lines
 that are not true** — every line in it is a claim. Editing that file on GitHub
 makes each decision a commit.
+
+### The VGP lists
+
+```bash
+congen vgp-list             # offline: how corpus accessions match the two lists
+congen vgp-list --refresh   # network: re-extract the official ordinal Google Sheet
+```
+
+An accession is right when it exactly matches the ordinal list's main-haplotype
+or RefSeq accession for the species. A match only on the older
+`vgp_reference_genomes.csv` is accepted with a note (`F025`); anything else is an
+`F020` error. The extract keeps five columns and drops the sheet's contact
+details.
 
 ### Validation reports
 

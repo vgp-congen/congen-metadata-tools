@@ -26,8 +26,10 @@ from . import Context, Rendered
 PRIMARY = (
     ("vcfs/raw.vcf.gz", "unfiltered joint-genotyped calls"),
     ("vcfs/raw.vcf.gz.tbi", "index for the above"),
+    ("vcfs/raw.vcf.gz.csi", "index for the above (long-contig CSI)"),
     ("vcfs/filtered.vcf.gz", "filtered calls"),
     ("vcfs/filtered.vcf.gz.tbi", "index for the above"),
+    ("vcfs/filtered.vcf.gz.csi", "index for the above (long-contig CSI)"),
     ("callable_sites/callable_sites.bed", "the callable-sites mask"),
     ("qc/qc_dashboard.html", "the snpArcher QC report — opens in a browser"),
 )
@@ -96,7 +98,7 @@ def render(context: Context) -> Rendered:
     absent = [
         path.rsplit("/", 1)[-1]
         for path, _ in PRIMARY
-        if not context.has(path) and not path.endswith(".tbi")
+        if not context.has(path) and not path.endswith((".tbi", ".csi"))
     ]
     if absent:
         lines += [

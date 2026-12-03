@@ -11,7 +11,7 @@ from congen.core.metadata.models import (
     SpeciesConfig,
     SpeciesMetadata,
 )
-from congen.core.metadata.vgp import VgpEntry, VgpReferenceList, load_vgp_list
+from congen.core.metadata.vgp import VgpEntry, VgpReferenceList, load_vgp_list, load_vgp_lists
 
 __all__ = [
     "LoadIssue",
@@ -28,4 +28,5 @@ __all__ = [
     "load_readme",
     "load_sample_sheet",
     "load_vgp_list",
+    "load_vgp_lists",
 ]

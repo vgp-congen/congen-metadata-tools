@@ -24,8 +24,19 @@ registry = CheckRegistry()
 #: remedy; ``F010`` said a check could not run, which is what SKIPPED
 #: already expresses; ``F007`` became reachable only alongside an ``F022``
 #: error. Inventory belongs to the readme generator, not here.
+#:
+#: ``G017`` and ``G018`` compared the repo ``README.txt`` with GenomeArk's
+#: copy. Only the repo copy matters — it is the bioproject list — so they
+#: were replaced by ``R022`` (the repo copy exists) and by ``E002``/``E003``
+#: becoming errors (it is correct).
+#:
+#: ``F021`` (GCF declared where the list has GCA) stopped meaning anything
+#: once the VGP ordinal list was adopted: both of its accession columns are
+#: accepted outright. ``F020`` now owns every accession mismatch and
+#: ``F025`` the legacy-list case.
 registry.retire(
-    "G002", "G003", "G015", "G016", "R021", "P004", "P005", "F007", "F010", "P010"
+    "G002", "G003", "G015", "G016", "R021", "P004", "P005", "F007", "F010", "P010",
+    "G017", "G018", "F021",
 )
 
 check = registry.register

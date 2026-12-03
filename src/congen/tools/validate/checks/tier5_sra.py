@@ -85,7 +85,7 @@ def inputs_belong_to_their_biosample(context: Context) -> list[Finding]:
 @check(
     id="E002",
     tier="E",
-    severity=Severity.WARN,
+    severity=Severity.ERROR,
     summary="every run's bioproject is listed in README.txt",
     needs=(SHEET, SRA, README),
 )
@@ -94,12 +94,12 @@ def run_bioprojects_are_documented(context: Context) -> list[Finding]:
 
     Usually means a README lists the assembly's BioProject rather than
     the one holding the reads, or that samples were added from a project
-    nobody recorded. Affects citation, not data correctness.
+    nobody recorded. An error: `README.txt` should be exactly the sheet's
+    bioprojects, and it is the only record of whom to cite. A README that
+    lists none at all leaves every run undocumented, so it fires too.
     """
     assert context.sra and context.readme
     documented = set(context.readme.bioprojects)
-    if not documented:
-        return []  # nothing claimed, so nothing to contradict
 
     observed = context.sra.bioprojects
     undocumented = observed - documented
@@ -108,13 +108,17 @@ def run_bioprojects_are_documented(context: Context) -> list[Finding]:
     return [
         Finding(
             id="E002",
-            severity=Severity.WARN,
+            severity=Severity.ERROR,
             subject=context.subject,
             message=(
                 f"{len(undocumented)} bioproject(s) contribute runs but are not in "
                 "README.txt"
             ),
-            detail=f"{_describe(undocumented)}; README lists {_describe(documented)}",
+            detail=(
+                f"{_describe(undocumented)}; README lists {_describe(documented)}"
+                if documented
+                else f"{_describe(undocumented)}; README lists none"
+            ),
             location=Location(context.readme.path),
         )
     ]
@@ -123,7 +127,7 @@ def run_bioprojects_are_documented(context: Context) -> list[Finding]:
 @check(
     id="E003",
     tier="E",
-    severity=Severity.WARN,
+    severity=Severity.ERROR,
     summary="every README.txt bioproject contributes runs",
     needs=(SHEET, SRA, README),
 )
@@ -146,7 +150,7 @@ def documented_bioprojects_contribute(context: Context) -> list[Finding]:
     return [
         Finding(
             id="E003",
-            severity=Severity.WARN,
+            severity=Severity.ERROR,
             subject=context.subject,
             message=(
                 f"README.txt cites {len(idle)} bioproject(s) that contribute no runs "

@@ -70,7 +70,7 @@ The consequence accepted deliberately: GitHub prefers `README.md` over
 `README.txt` when both are present, so the baseline file stops being the
 rendered preview in the web UI. It remains in every directory listing, remains
 authoritative for the bioproject list, remains what is mirrored to GenomeArk, and
-remains what `R020`, `G017`, `G018` and `E002`/`E003` read. The generated
+remains what `R020`, `R022` and `E002`/`E003` read. The generated
 document links to it explicitly.
 
 `core.metadata` still knows only about `README.txt`. Core has no business
@@ -151,15 +151,24 @@ exists, and neither alone answers whether a document should be written.
 
 | ID | Severity in `validate` | What its failure means for citations |
 |---|---|---|
-| `G017` | warn | no repo `README.txt` — no reviewed bioproject list exists |
-| `G018` | warn | no `README.txt` anywhere — no bioproject list at all |
-| `R020` | warn | `README.txt` names a different accession — its list may describe another dataset |
+| `R022` | error | no repo `README.txt` — no bioproject list exists |
+| `R020` | warn | `README.txt` names a different assembly — its list may describe another dataset |
 | `E001` | error | a run does not belong to the biosample the sheet claims |
-| `E002` | warn | runs come from a bioproject the README does not cite — the list is incomplete |
-| `E003` | warn | the README cites a bioproject contributing no runs — the list has a wrong entry |
+| `E002` | error | runs come from a bioproject the README does not cite — the list is incomplete |
+| `E003` | error | the README cites a bioproject contributing no runs — the list has a wrong entry |
 
-**This tool asserts a policy the validator deliberately does not.** `G017` is a
-warning in `validate` because the *data* is sound — and that is the right call
+**Since the README.txt rework, `G017` and `G018` are retired and `R022`,
+`E002` and `E003` are errors.** Only the repo `README.txt` is the bioproject
+list; whether GenomeArk publishes a copy, or a stale one, is irrelevant, so
+`R022` asks only whether the repo copy exists. A missing or wrong list now also
+fails gate A, so in practice a species blocked on provenance by those three is
+truncated, not rendered in full with citations withheld; `R020` is the gating
+check that still blocks citations alone. The rest of this section is the
+original reasoning, written when `G017` gated here as a warning, and its corpus
+counts describe that time.
+
+**This tool asserted a policy the validator deliberately did not.** `G017` was a
+warning in `validate` because the *data* is sound — and that was the right call
 there. It is disqualifying *for publication* because the bioproject list is the
 sole source of citations. Severity and publishability are different axes, and
 this is where the second one gets decided. Writing that down matters: it must not

@@ -94,8 +94,11 @@ def data_digests(inventory, accession: str | None) -> dict:
         return {"published": False, "accession": accession}
 
     objects: dict[str, str] = {}
-    for name in ("raw.vcf.gz", "raw.vcf.gz.tbi", "filtered.vcf.gz", "sample_sheet.csv"):
-        subdir = ("vcfs",) if name.endswith((".vcf.gz", ".tbi")) else ()
+    # `.csi` is listed after `.tbi` and only adds a key when present, so a
+    # TBI species' fingerprint is unchanged by long-contig support.
+    names = ("raw.vcf.gz", "raw.vcf.gz.tbi", "raw.vcf.gz.csi", "filtered.vcf.gz", "sample_sheet.csv")
+    for name in names:
+        subdir = ("vcfs",) if name.endswith((".vcf.gz", ".tbi", ".csi")) else ()
         obj = inventory.object(*subdir, name)
         if obj:
             objects[name] = f"etag:{obj.etag}"
