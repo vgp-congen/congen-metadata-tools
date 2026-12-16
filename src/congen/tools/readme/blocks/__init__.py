@@ -24,6 +24,7 @@ from congen.core.validation_record import ValidationRecord
 
 from ..gate import Verdict
 from ..record import DatasetRecord
+from ..sample_qc import SampleQc
 
 
 @dataclass(frozen=True)
@@ -38,6 +39,9 @@ class Context:
     #: The curated citations, read from the two files in `references/`.
     #: Local, so rendering stays offline.
     citations: CitationIndex | None = None
+    #: The species' committed sample QC (`sample_qc.tsv`). `None` until
+    #: someone has done it for this species.
+    sample_qc: SampleQc | None = None
     #: Object path -> reference tag, assigned once by the renderer so a
     #: block can cite a file without knowing how it will be linked.
     refs: dict[str, str] = field(default_factory=dict)

@@ -17,6 +17,7 @@ from congen.core.validation_record import ReportState
 from ..gate import Blocker, Mode, Provenance
 from ..format import alert, sentence_list
 from . import Context, Rendered
+from . import sample_qc as sample_qc_block
 
 CHECKS_HREF = "../../../CHECKS.md"
 
@@ -158,6 +159,15 @@ def render(context: Context) -> Rendered:
     disagreement = _sample_disagreement(record.status or {})
     if disagreement:
         body += ["", disagreement]
+
+    # Sample QC rides in the same callout, and can only make it more
+    # severe. It is reported here, never fed back into validation.
+    if verdict.is_full:
+        qc_kind, qc_lines = sample_qc_block.banner(context)
+        for line in qc_lines:
+            body += ["", line]
+        if qc_kind:
+            kind = sample_qc_block.worst(kind, qc_kind)
 
     body += [
         "",

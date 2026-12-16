@@ -15,6 +15,7 @@ from congen.tools.readme.gate import evaluate
 from congen.tools.readme.harvest import CALLABLE_SITES_DIR
 from congen.tools.readme.record import DatasetRecord
 from congen.tools.readme.render import build_context
+from congen.tools.readme.sample_qc import SampleQc, SampleQcRow
 
 from tests.conftest import METADATA_ROOT, REMOTE
 
@@ -126,7 +127,42 @@ def validation(**overrides) -> ValidationRecord:
     return ValidationRecord(**payload)
 
 
-def context(species_dir: Path | None = None, *, record=None, data=None):
+def sample_qc(*, fail=None, types=None, etags=None, king=None) -> SampleQc:
+    """A sample QC for the 21 podarcis samples.
+
+    By default three fail, one for each of pool-seq, a QC problem and a
+    duplicate; two of the rest are captive-bred and one has no recorded
+    origin; ten have coordinates and five a place name only.
+    """
+    ids = sorted(_samples())
+    fail = {
+        "SAMN40540456": "pool-seq",
+        "SAMN40540468": "QC fail: low depth (9.7×)",
+        "SAMN40540470": "duplicate of SAMN40540471 (KING 0.497)",
+    } if fail is None else fail
+    types = {"SAMN40540457": "captive breeding", "SAMN40540458": "captive breeding",
+             "SAMN40540459": "unknown", "SAMN40540460": "wild (possible)"} if types is None else types
+    rows = []
+    for index, sample in enumerate(ids):
+        rows.append(
+            SampleQcRow(
+                sample_id=sample,
+                qc="fail" if sample in fail else "pass",
+                qc_reason=fail.get(sample, ""),
+                sample_type=types.get(sample, "wild"),
+                latitude="38.6" if index < 10 else "",
+                longitude="14.9" if index < 10 else "",
+                location="Italy: Aeolian Islands" if index < 15 else "",
+            )
+        )
+    return SampleQc(
+        rows=tuple(rows),
+        copied_etags={"qc/qc_report.tsv": "etag-qc/qc_report.tsv"} if etags is None else etags,
+        king_pairs=(-0.21, -0.02, 0.01, 0.03, 0.05, 0.06, 0.12, 0.2, 0.26, 0.27) if king is None else king,
+    )
+
+
+def context(species_dir: Path | None = None, *, record=None, data=None, qc=None):
     repo = SpeciesRepo(METADATA_ROOT)
     species = repo.load("reptiles/podarcis-raffonei")
     record = validation() if record is None else record
@@ -134,4 +170,4 @@ def context(species_dir: Path | None = None, *, record=None, data=None):
     verdict = evaluate(
         species_dir or species.path, record, harvested_accession=data.accession
     )
-    return build_context(species, data, verdict, record, vgp=repo.vgp_list)
+    return build_context(species, data, verdict, record, vgp=repo.vgp_list, sample_qc=qc)

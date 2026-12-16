@@ -31,6 +31,7 @@ from .gate import evaluate
 from .harvest import Harvester
 from .record import RECORD_JSON, DatasetRecord, load_record
 from .render import OUTPUT_NAME, build_context, write_document, would_change_document
+from .sample_qc import load_sample_qc
 
 DEFAULT_WORKERS = 6
 
@@ -260,7 +261,13 @@ def context_for(entry, vgp=None, citations=None):
     record = load_validation(entry.path / "validation.json")
     verdict = evaluate(entry.path, record, harvested_accession=dataset.accession)
     return build_context(
-        entry, dataset, verdict, record, vgp=vgp, citations=citations
+        entry,
+        dataset,
+        verdict,
+        record,
+        vgp=vgp,
+        citations=citations,
+        sample_qc=load_sample_qc(entry.path),
     )
 
 

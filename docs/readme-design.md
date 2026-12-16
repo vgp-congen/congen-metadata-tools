@@ -41,9 +41,9 @@ the file GitHub renders (Part 1).
 
 | Block | Answers |
 |---|---|
-| Validation | can I trust this? |
-| Description | what is it — species, reference, caller, samples? |
-| Sample QC | what does the QC say? |
+| Validation | can I trust this — and is enough of it usable? |
+| Description | what is it — species, reference, caller, samples, how many pass sample QC? |
+| Sample QC | what do the usable samples look like? |
 | References | how do I cite it, and whom do I credit? |
 | Getting the data | how do I fetch it? |
 
@@ -266,6 +266,18 @@ is preserved for free, because block 1 is always rendered and always first:
 ```
 
 Same at-a-glance signal as truncation, with a useful document underneath.
+
+**Sample QC rides in the same callout** (added in 0.6.0). The banner is
+presentation, not validation: `validation.json` still answers only whether
+GenomeArk matches what was run, and nothing about sample QC is written to it or
+read back from it. A sample-QC line appears only when it changes whether the data
+is usable — no sample passes (`CAUTION`), fewer than 10 pass, at least half of
+the passing samples are known not to be wild animals, `sample_qc.tsv` no longer
+matches the sheet, or a GenomeArk QC file's ETag has moved since the sample QC
+was made (`WARNING`) — plus a plain line, at no extra severity, for a species
+with no sample QC yet. These lines can raise the callout's kind, never lower it,
+and never change the verdict printed in it: a `PASS` with no passing samples
+reads `> [!CAUTION]` over `**PASS**`, which is exactly the situation.
 
 What is accepted in exchange: someone can download data whose upstream credits
 are unrecorded without hitting a wall. Mitigated by the banner, by the block's
@@ -505,6 +517,41 @@ The variant-site count is free: `individuals.imiss` carries `N_DATA`, which is
 
 ### Sample QC
 
+#### Sample QC is decided by people, and reported here — settled 2026-12
+
+The larger filtering and QC conversation deferred below has happened. Its
+product is committed per species in congen-metadata: `sample_qc.tsv` (one row
+per sheet sample: `qc` pass/fail with reasons, `sample_type`, location, notes),
+`sample_qc_evidence.md`, and the underlying data in `sample_qc/`, with the shared
+rules in the repo's `SAMPLE_QC.md`. Those are human decisions with a decision
+log. The renderer reads them and decides nothing, which keeps the principle
+below intact: a documentation generator still does not establish QC policy.
+
+What the document does with it:
+
+- **Dataset table:** pass count and fail reasons; sample types and location
+  coverage of the passing samples; links to the table, the evidence and the rules.
+- **Banner:** a line only when usability changes (see *The banner carries the
+  summary*).
+- **This block:** every figure is over the passing samples only — the depth
+  histogram and a median/range table for depth, reads mapped, properly paired,
+  `F_MISS` and `F`, naming the sample at each end — followed by a histogram of
+  KING kinship between passing samples, read from the committed copy of
+  `plink.king`. Without `sample_qc.tsv` the same figures cover all samples and
+  say so, and there is no kinship table.
+- **Getting the data:** a recipe that fetches only the passing samples.
+
+**Kinship bins are 2^-4.5 (0.044) wide from 0.044**, so the standard degree
+cutoffs (0.088, 0.177, 0.354, each double the last) fall on bin edges and are
+marked; pairs below 0.044 are counted, not shown. No relatives policy is implied:
+the histogram exists so a reader can see the spectrum — a clean gap in one
+species, a continuum in another — and choose for themselves.
+
+**Dropped from this block:** cohort mean coverage, duplicate percentage, and the
+note on the callable-sites thresholds. The note existed to stop a reader
+concluding samples had been excluded; now some have been, by a documented
+process, and the thresholds still say nothing about samples.
+
 The QC directory is richer than the validator design's table suggested.
 Verified against `GCA_036417845.1`:
 
@@ -533,6 +580,9 @@ dashboard shows, and the document names the source in the text so nobody has to
 rediscover this.
 
 #### No outlier flagging — settled, against an earlier proposal
+
+*Still true of the renderer. Sample-level exclusion now comes from the committed
+`sample_qc.tsv` (above), not from any threshold chosen here.*
 
 An earlier draft proposed flagging samples outside `min_coverage`/`max_coverage`
 from `coverage_thresholds.tsv`, on the reasoning that restating the pipeline's own
@@ -607,6 +657,9 @@ bucket, minimum one block for any non-empty bucket. Runs of one glyph stay
 comparable even in a proportional font.
 
 #### The QC tier this does not build
+
+*Superseded in 0.6.0 by the committed sample QC (above). Kept as the record of
+why the renderer itself still draws no lines.*
 
 The probe surfaced samples broken by any standard rather than by a chosen
 threshold — `haliaeetus-albicilla` has one at `mean_depth` 0.07,
@@ -716,7 +769,15 @@ aws s3 sync --no-sign-request --exclude '*.zarr/*' s3://genomeark/.../callable_s
 ```
 
 The ranged read leads, because most people asking how to get a 4 GiB VCF should
-not be downloading it. Two non-obvious things the block must say:
+not be downloading it.
+
+When the species has sample QC, a recipe for **the passing samples only** comes
+first: fetch `sample_qc.tsv` from the repo's raw URL, keep `qc == pass` (column
+2; add `sample_type == wild`, column 4, for wild animals only), then
+`bcftools view -S` on the VCF — whose sample names are the sheet's `sample_id`s —
+and a loop over the passing samples' BAMs, with their total size.
+
+Two non-obvious things the block must say:
 
 - **`--no-sign-request`.** The bucket is anonymous, and an `aws s3` call without
   it fails confusingly for anyone with credentials configured.

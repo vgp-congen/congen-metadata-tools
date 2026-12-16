@@ -2,7 +2,8 @@
 
 Five rows, because a ten-row table buried the five that vary. Everything
 else is either suppressed (when it agrees with expectation) or collapsed
-into a `<details>`.
+into a `<details>`. A species with sample QC adds up to three more: how
+many samples pass, and the types and locations of those that do.
 
 Recorded provenance beats declared provenance throughout: the config
 records an intent, the VCF header records an execution.
@@ -14,6 +15,7 @@ from congen.core.metadata.vgp import ListSource, VgpEntry
 
 from ..format import details, table, thousands
 from . import Context, Rendered
+from .sample_qc import dataset_rows
 
 NCBI_GENOME = "https://www.ncbi.nlm.nih.gov/datasets/genome"
 
@@ -36,6 +38,7 @@ def render(context: Context) -> Rendered:
         ("Reference assembly", _assembly(dataset, assembly)),
         ("Variant caller", _caller(vcf)),
         ("Samples", describe_samples(sheet)),
+        *dataset_rows(context),
         ("Variant sites", _sites(dataset)),
     ]
     rows += _deviations(context, dataset, vcf)
