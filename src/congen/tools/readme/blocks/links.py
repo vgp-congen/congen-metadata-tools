@@ -20,6 +20,7 @@ from __future__ import annotations
 from congen.core.remote.genomeark import BASE_URL
 
 from ..format import alert, details, human_size, sentence_list, table
+from ..sample_qc import TABLE
 from . import Context, Rendered
 
 #: What people come here for. Order is the order of the table.
@@ -55,6 +56,9 @@ EXCLUDED = ("README.txt", "sample_sheet.csv")
 
 BAMS = "bams/"
 
+#: Where `sample_qc.tsv` can be fetched without cloning the repository.
+RAW_METADATA = "https://raw.githubusercontent.com/vgp-congen/congen-metadata/main/species"
+
 
 def render(context: Context) -> Rendered:
     dataset = context.dataset
@@ -72,6 +76,9 @@ def render(context: Context) -> Rendered:
         "`--no-sign-request` or it will try to sign the request and fail.",
         "",
     ]
+    passing = _passing_recipe(context)
+    if passing:
+        lines += [*passing, ""]
 
     rows = []
     for path, blurb in PRIMARY:
@@ -128,6 +135,60 @@ def render(context: Context) -> Rendered:
         )
         lines += ["", *details(f"The other {len(secondary)} published files", body)]
     return Rendered(lines)
+
+
+def _passing_recipe(context: Context) -> list[str]:
+    """Fetch only the samples that pass sample QC.
+
+    Column positions are fixed by the repo's `SAMPLE_QC.md`: `qc` is the
+    second, `sample_type` the fourth. The VCF's sample names are the
+    sheet's `sample_id`s, which is what `bcftools view -S` matches on.
+    """
+    qc = context.sample_qc
+    if qc is None or not qc.passing:
+        return []
+    dataset = context.dataset
+    objects = dataset.objects or {}
+    vcf = next((path for path in ("vcfs/filtered.vcf.gz", "vcfs/raw.vcf.gz") if path in objects), None)
+    species = f"{context.species.clade}/{context.species.slug}"
+    prefix = dataset.prefix
+    keep = qc.passing
+    out = [
+        f"**Only the samples that pass sample QC** ({len(keep)} of {len(qc.rows)}):",
+        "",
+        "```bash",
+        '# their IDs; add  && $4 == "wild"  to keep wild animals only',
+        f"curl -sL {RAW_METADATA}/{species}/{TABLE} \\",
+        "  | awk -F'\\t' 'NR > 1 && $2 == \"pass\" { print $1 }' > pass.txt",
+    ]
+    if vcf:
+        out += [
+            "",
+            f"# the VCF with only those samples; reads the whole "
+            f"{human_size(objects[vcf]['size'])} file",
+            f"bcftools view -S pass.txt -Oz -o {context.species.slug}.pass.vcf.gz \\",
+            f"  {BASE_URL}/{prefix}/{vcf}",
+        ]
+    bams = [f"{BAMS}{sample}.bam" for sample in keep if f"{BAMS}{sample}.bam" in objects]
+    if bams:
+        index = next(
+            (suffix for suffix in (".bam.csi", ".bam.bai") if any(p.endswith(suffix) for p in objects)),
+            None,
+        )
+        size = sum(objects[path]["size"] for path in bams)
+        if index:
+            size += sum(objects.get(path[:-4] + index, {}).get("size", 0) for path in bams)
+        out += [
+            "",
+            f"# their alignments, {human_size(size)}",
+            "while read s; do",
+            f"  aws s3 cp --no-sign-request s3://genomeark/{prefix}/{BAMS}$s.bam ./bams/",
+        ]
+        if index:
+            out.append(f"  aws s3 cp --no-sign-request s3://genomeark/{prefix}/{BAMS}$s{index} ./bams/")
+        out.append("done < pass.txt")
+    out.append("```")
+    return out
 
 
 def _recipes(prefix: str) -> list[str]:
