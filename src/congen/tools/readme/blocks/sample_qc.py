@@ -15,6 +15,9 @@ here. Two placements:
   since the sample QC was made. A species with no sample QC yet gets a plain
   line saying so.
 
+A species note (`sample_qc_note.md`), written on review about the species as a
+whole, always goes in the banner as a warning, ahead of the counted lines.
+
 The banner is presentation. None of this touches `validation.json`, which
 answers a different question: whether GenomeArk matches what was run.
 """
@@ -48,6 +51,9 @@ def banner(context: Context) -> tuple[str | None, list[str]]:
         return None, ["**Sample QC** · not yet done for this species: no sample has been checked."]
 
     lines: list[tuple[str, str]] = []
+    if qc.note:
+        lines.append(("WARNING", f"**Sample QC** · {qc.note} See [`{EVIDENCE}`]({EVIDENCE})."))
+
     sheet = set(context.species.sheet.unique_sample_ids)
     rows = set(qc.sample_ids)
     unchecked, stray = len(sheet - rows), len(rows - sheet)

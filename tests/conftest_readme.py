@@ -127,7 +127,7 @@ def validation(**overrides) -> ValidationRecord:
     return ValidationRecord(**payload)
 
 
-def sample_qc(*, fail=None, types=None, etags=None, king=None) -> SampleQc:
+def sample_qc(*, fail=None, types=None, etags=None, king=None, note="") -> SampleQc:
     """A sample QC for the 21 podarcis samples.
 
     By default three fail, one for each of pool-seq, a QC problem and a
@@ -159,6 +159,7 @@ def sample_qc(*, fail=None, types=None, etags=None, king=None) -> SampleQc:
         rows=tuple(rows),
         copied_etags={"qc/qc_report.tsv": "etag-qc/qc_report.tsv"} if etags is None else etags,
         king_pairs=(-0.21, -0.02, 0.01, 0.03, 0.05, 0.06, 0.12, 0.2, 0.26, 0.27) if king is None else king,
+        note=note,
     )
 
 
