@@ -7,10 +7,13 @@ here. Two placements:
   pass, why the rest fail, and the sample types and locations of the
   ones that pass.
 - **The banner** carries a line only when it changes whether the data is
-  usable: no sample passes, too few pass, most of those that pass are not
-  wild animals, the table no longer matches the sheet, or GenomeArk's QC
-  files have moved since the sample QC was made. A species with no sample
-  QC yet gets a plain line saying so.
+  usable. Sample QC and wildness are reported separately: no sample passes,
+  or too few pass; and, among the passing samples, none is wild, too few are
+  wild, or fewer than half are. "Wild" means typed `wild` or
+  `wild (possible)`: what we can say is wild, not what might be. Also the
+  table no longer matching the sheet, or GenomeArk's QC files having moved
+  since the sample QC was made. A species with no sample QC yet gets a plain
+  line saying so.
 
 The banner is presentation. None of this touches `validation.json`, which
 answers a different question: whether GenomeArk matches what was run.
@@ -22,7 +25,7 @@ from ..format import sentence_list
 from ..sample_qc import EVIDENCE, RULES_HREF, TABLE
 from . import Context
 
-#: Fewer passing samples than this is worth a warning at the top.
+#: Fewer passing samples, or fewer wild ones, than this is worth a warning at the top.
 SMALL = 10
 
 #: Callout kinds, least to most severe.
@@ -77,18 +80,22 @@ def banner(context: Context) -> tuple[str | None, list[str]]:
             )
         )
 
-    not_wild = qc.not_wild()
-    if passing and not_wild * 2 >= passing:
-        kinds = [
-            f"{kind} {count}"
-            for kind, count in qc.types()
-            if not kind.startswith(("wild", "unknown")) and not kind.endswith("(possible)")
-        ]
+    wild = qc.wild()
+    if passing and wild == 0:
+        lines.append(
+            ("WARNING", f"**Wild** · none of the {passing} passing samples is wild. See [Dataset](#dataset).")
+        )
+    elif passing and wild < SMALL and wild < passing:
+        # When every passing sample is wild, the count is the sample-QC line's.
+        lines.append(
+            ("WARNING", f"**Wild** · only {wild} of {passing} passing samples are wild. See [Dataset](#dataset).")
+        )
+    elif passing and wild * 2 < passing:
         lines.append(
             (
-                "WARNING",
-                f"**Sample QC** · {not_wild} of {passing} passing samples are not wild animals "
-                f"({', '.join(kinds)}). See [Dataset](#dataset).",
+                "NOTE",
+                f"**Wild** · fewer than half of the passing samples are wild ({wild} of {passing}). "
+                "See [Dataset](#dataset).",
             )
         )
 

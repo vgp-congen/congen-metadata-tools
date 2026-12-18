@@ -65,7 +65,15 @@ class TestLoading:
     def test_types_are_wild_first_and_unknown_last(self, tmp_path):
         qc = load_sample_qc(write_species(tmp_path, ROWS))
         assert qc.types() == [("wild", 1), ("captive breeding", 1), ("unknown", 1)]
-        assert qc.not_wild() == 1
+
+    def test_wild_counts_wild_and_wild_possible_among_passing_samples(self, tmp_path):
+        rows = ROWS + [
+            ("F", "pass", "", "wild (possible)", "", "", "", ""),
+            ("G", "pass", "", "hatchery/farmed stock (possible)", "", "", "", ""),
+        ]
+        qc = load_sample_qc(write_species(tmp_path, rows))
+        # A and F; C is wild but fails, and B, E (no type) and G are not wild.
+        assert qc.wild() == 2
 
     def test_locations_split_coordinates_from_place_names(self, tmp_path):
         qc = load_sample_qc(write_species(tmp_path, ROWS))
@@ -145,17 +153,48 @@ class TestBanner:
         assert kind == "WARNING"
         assert "only 8 of 21 samples pass (pool-seq 13)" in lines[0]
 
-    def test_mostly_not_wild_is_a_warning(self):
+    def test_no_wild_sample_is_a_warning(self):
         ids = sample_qc().sample_ids
-        qc = sample_qc(fail={}, types={s: "domesticated" for s in ids[:11]})
+        qc = sample_qc(fail={}, types={s: "hatchery/farmed stock (possible)" for s in ids})
         kind, lines = sample_qc_block.banner(context(qc=qc))
         assert kind == "WARNING"
-        assert "11 of 21 passing samples are not wild animals (domesticated 11)" in lines[0]
+        assert lines == ["**Wild** · none of the 21 passing samples is wild. See [Dataset](#dataset)."]
 
-    def test_possible_types_do_not_count_as_not_wild(self):
+    def test_few_wild_samples_is_a_warning(self):
         ids = sample_qc().sample_ids
-        qc = sample_qc(fail={}, types={s: "domesticated (possible)" for s in ids[:15]})
+        qc = sample_qc(fail={}, types={s: "domesticated" for s in ids[:15]})
+        kind, lines = sample_qc_block.banner(context(qc=qc))
+        assert kind == "WARNING"
+        assert lines == ["**Wild** · only 6 of 21 passing samples are wild. See [Dataset](#dataset)."]
+
+    def test_fewer_than_half_wild_is_a_note(self):
+        ids = sample_qc().sample_ids
+        qc = sample_qc(fail={}, types={s: "unknown" for s in ids[:11]})
+        kind, lines = sample_qc_block.banner(context(qc=qc))
+        assert kind == "NOTE"
+        assert lines == [
+            "**Wild** · fewer than half of the passing samples are wild (10 of 21). See [Dataset](#dataset)."
+        ]
+
+    def test_wild_possible_counts_as_wild(self):
+        ids = sample_qc().sample_ids
+        qc = sample_qc(fail={}, types={s: "wild (possible)" for s in ids[:15]})
         assert sample_qc_block.banner(context(qc=qc)) == (None, [])
+
+    def test_few_passing_all_wild_gives_only_the_sample_qc_line(self):
+        ids = sample_qc().sample_ids
+        qc = sample_qc(fail={s: "pool-seq" for s in ids[:13]}, types={})
+        kind, lines = sample_qc_block.banner(context(qc=qc))
+        assert kind == "WARNING"
+        assert len(lines) == 1 and "only 8 of 21 samples pass" in lines[0]
+
+    def test_few_passing_and_few_wild_gives_both_lines(self):
+        ids = sample_qc().sample_ids
+        qc = sample_qc(fail={s: "pool-seq" for s in ids[:14]}, types={s: "captive breeding" for s in ids[14:17]})
+        kind, lines = sample_qc_block.banner(context(qc=qc))
+        assert kind == "WARNING"
+        assert "only 7 of 21 samples pass" in lines[0]
+        assert lines[1] == "**Wild** · only 4 of 7 passing samples are wild. See [Dataset](#dataset)."
 
     def test_moved_genomeark_files_are_a_warning(self):
         qc = sample_qc(etags={"qc/qc_report.tsv": "something older"})

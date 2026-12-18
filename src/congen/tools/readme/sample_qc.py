@@ -38,6 +38,8 @@ FAIL_KINDS = (
 )
 
 POSSIBLE = " (possible)"
+#: The sample types the README counts as wild.
+WILD = ("wild", "wild" + POSSIBLE)
 
 
 @dataclass(frozen=True)
@@ -92,13 +94,9 @@ class SampleQc:
         counts = Counter(row.sample_type or "unknown" for row in self.rows if row.passes)
         return sorted(counts.items(), key=lambda item: (_type_rank(item[0]), -item[1], item[0]))
 
-    def not_wild(self) -> int:
-        """Passing samples typed as something other than wild, and not tentatively."""
-        return sum(
-            count
-            for kind, count in self.types()
-            if _type_rank(kind)[0] == 1 and not kind.endswith(POSSIBLE)
-        )
+    def wild(self) -> int:
+        """Passing samples typed `wild` or `wild (possible)`: the ones we can say are wild."""
+        return sum(1 for row in self.rows if row.passes and row.sample_type in WILD)
 
     def locations(self) -> tuple[int, int, int]:
         """Passing samples with coordinates, with a place name only, with neither."""
