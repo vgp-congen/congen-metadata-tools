@@ -271,11 +271,16 @@ Same at-a-glance signal as truncation, with a useful document underneath.
 presentation, not validation: `validation.json` still answers only whether
 GenomeArk matches what was run, and nothing about sample QC is written to it or
 read back from it. A sample-QC line appears only when it changes whether the data
-is usable — no sample passes (`CAUTION`), fewer than 10 pass, at least half of
-the passing samples are known not to be wild animals, `sample_qc.tsv` no longer
-matches the sheet, or a GenomeArk QC file's ETag has moved since the sample QC
-was made (`WARNING`) — plus a plain line, at no extra severity, for a species
-with no sample QC yet. These lines can raise the callout's kind, never lower it,
+is usable — no sample passes (`CAUTION`), fewer than 10 pass, none of the
+passing samples is wild, fewer than 10 are (unless every passing sample is),
+`sample_qc.tsv` no longer matches the sheet, or a GenomeArk QC file's ETag has
+moved since the sample QC was made (`WARNING`), or fewer than half of the passing
+samples are wild (`NOTE`) — plus a plain line, at no extra severity, for a
+species with no sample QC yet. Sample QC and wildness are separate lines.
+"Wild" counts `wild` and `wild (possible)`: what the evidence says is wild, not
+what might be (added in 0.6.1; 0.6.0 instead warned when at least half of the
+passing samples were typed, without `(possible)`, as something other than wild
+or unknown). These lines can raise the callout's kind, never lower it,
 and never change the verdict printed in it: a `PASS` with no passing samples
 reads `> [!CAUTION]` over `**PASS**`, which is exactly the situation.
 
@@ -773,7 +778,7 @@ not be downloading it.
 
 When the species has sample QC, a recipe for **the passing samples only** comes
 first: fetch `sample_qc.tsv` from the repo's raw URL, keep `qc == pass` (column
-2; add `sample_type == wild`, column 4, for wild animals only), then
+2; add `sample_type` starting `wild`, column 4, for wild and wild (possible) only), then
 `bcftools view -S` on the VCF — whose sample names are the sheet's `sample_id`s —
 and a loop over the passing samples' BAMs, with their total size.
 

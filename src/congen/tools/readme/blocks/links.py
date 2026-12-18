@@ -157,7 +157,7 @@ def _passing_recipe(context: Context) -> list[str]:
         f"**Only the samples that pass sample QC** ({len(keep)} of {len(qc.rows)}):",
         "",
         "```bash",
-        '# their IDs; add  && $4 == "wild"  to keep wild animals only',
+        '# their IDs; add  && $4 ~ /^wild/  to keep wild and wild (possible) only',
         f"curl -sL {RAW_METADATA}/{species}/{TABLE} \\",
         "  | awk -F'\\t' 'NR > 1 && $2 == \"pass\" { print $1 }' > pass.txt",
     ]
