@@ -98,6 +98,14 @@ class TestLoading:
     def test_no_matrix_means_no_pairs(self, tmp_path):
         assert load_sample_qc(write_species(tmp_path, ROWS)).king_pairs is None
 
+    def test_no_note_file_means_no_note(self, tmp_path):
+        assert load_sample_qc(write_species(tmp_path, ROWS)).note == ""
+
+    def test_the_note_is_read_as_one_paragraph(self, tmp_path):
+        write_species(tmp_path, ROWS)
+        (tmp_path / "sample_qc_note.md").write_text("Rerun this species.\nHalf the runs\n  were left out.\n")
+        assert load_sample_qc(tmp_path).note == "Rerun this species. Half the runs were left out."
+
     def test_changed_etags_are_reported(self, tmp_path):
         sources = {"genomeark": {"files": {
             "qc/qc_report.tsv": {"genomeark_etag": "old"},
@@ -195,6 +203,18 @@ class TestBanner:
         assert kind == "WARNING"
         assert "only 7 of 21 samples pass" in lines[0]
         assert lines[1] == "**Wild** · only 4 of 7 passing samples are wild. See [Dataset](#dataset)."
+
+    def test_a_species_note_is_a_warning_and_comes_first(self):
+        ids = sample_qc().sample_ids
+        qc = sample_qc(fail={s: "pool-seq" for s in ids[:13]}, note="Rerun this species.")
+        kind, lines = sample_qc_block.banner(context(qc=qc))
+        assert kind == "WARNING"
+        assert lines[0] == "**Sample QC** · Rerun this species. See [`sample_qc_evidence.md`](sample_qc_evidence.md)."
+        assert "only 8 of 21 samples pass" in lines[1]
+
+    def test_a_species_note_alone_still_shows(self):
+        kind, lines = sample_qc_block.banner(context(qc=sample_qc(note="Rerun this species.")))
+        assert kind == "WARNING" and len(lines) == 1
 
     def test_moved_genomeark_files_are_a_warning(self):
         qc = sample_qc(etags={"qc/qc_report.tsv": "something older"})

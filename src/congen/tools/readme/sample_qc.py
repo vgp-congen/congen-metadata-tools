@@ -21,6 +21,8 @@ from pathlib import Path
 
 TABLE = "sample_qc.tsv"
 EVIDENCE = "sample_qc_evidence.md"
+#: A note on the species as a whole, written on review, shown in the banner.
+NOTE = "sample_qc_note.md"
 SOURCES = "sample_qc/sources.json"
 KING = "sample_qc/genomeark/plink.king"
 KING_ID = "sample_qc/genomeark/plink.king.id"
@@ -66,6 +68,9 @@ class SampleQc:
     #: KING kinship for every pair of passing samples; `None` when the
     #: matrix was not copied.
     king_pairs: tuple[float, ...] | None = None
+    #: The species note (`sample_qc_note.md`) as one paragraph; empty when
+    #: there is none. It is written on review, like everything else here.
+    note: str = ""
 
     @property
     def sample_ids(self) -> list[str]:
@@ -135,7 +140,17 @@ def load_sample_qc(species_dir: Path) -> SampleQc | None:
         rows=rows,
         copied_etags=_copied_etags(species_dir / SOURCES),
         king_pairs=_king_pairs(species_dir / KING, species_dir / KING_ID, passing),
+        note=_note(species_dir / NOTE),
     )
+
+
+def _note(path: Path) -> str:
+    """The species note as one paragraph: lines joined, whitespace collapsed."""
+    try:
+        text = path.read_text("utf-8")
+    except OSError:
+        return ""
+    return " ".join(text.split())
 
 
 def _copied_etags(path: Path) -> dict[str, str]:

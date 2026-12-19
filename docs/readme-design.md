@@ -277,6 +277,9 @@ passing samples is wild, fewer than 10 are (unless every passing sample is),
 moved since the sample QC was made (`WARNING`), or fewer than half of the passing
 samples are wild (`NOTE`) — plus a plain line, at no extra severity, for a
 species with no sample QC yet. Sample QC and wildness are separate lines.
+A species note (`sample_qc_note.md`, added in 0.6.2) is a sentence or two written
+on review about the species as a whole, such as a run that needs redoing; when
+present it is always a `WARNING` line, ahead of the counted ones.
 "Wild" counts `wild` and `wild (possible)`: what the evidence says is wild, not
 what might be (added in 0.6.1; 0.6.0 instead warned when at least half of the
 passing samples were typed, without `(possible)`, as something other than wild
@@ -537,7 +540,7 @@ What the document does with it:
 - **Dataset table:** pass count and fail reasons; sample types and location
   coverage of the passing samples; links to the table, the evidence and the rules.
 - **Banner:** a line only when usability changes (see *The banner carries the
-  summary*).
+  summary*), plus the species note (`sample_qc_note.md`) when there is one.
 - **This block:** every figure is over the passing samples only — the depth
   histogram and a median/range table for depth, reads mapped, properly paired,
   `F_MISS` and `F`, naming the sample at each end — followed by a histogram of
