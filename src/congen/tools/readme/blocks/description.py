@@ -2,8 +2,8 @@
 
 Five rows, because a ten-row table buried the five that vary. Everything
 else is either suppressed (when it agrees with expectation) or collapsed
-into a `<details>`. A species with sample QC adds up to three more: how
-many samples pass, and the types and locations of those that do.
+into a `<details>`. A species with a sample QC package adds three more:
+how many samples pass QC, the default cohort, and the review status.
 
 Recorded provenance beats declared provenance throughout: the config
 records an intent, the VCF header records an execution.

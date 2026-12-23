@@ -24,19 +24,6 @@ DEPTH_LADDER: tuple[float, ...] = (0, 5, 10, 15, 20, 30, 40, 60, 100, float("inf
 #: Width of the longest histogram bar, in `U+2588 FULL BLOCK` characters.
 BAR_WIDTH = 30
 
-#: KING kinship bins, 2^-4.5 (0.044) wide from 0.044 up. The standard
-#: degree cutoffs — 0.0884, 0.177 and 0.354, each double the last — all
-#: fall on bin edges, so a reader can see which side of a cutoff a pair
-#: sits without the document drawing the line for them. The last bin is
-#: open, because KING can stray a little above 0.5.
-KINSHIP_STEP = 2 ** -4.5
-KINSHIP_BINS = 11
-KINSHIP_MARKS = {
-    1: "second degree from here",
-    3: "first degree from here",
-    7: "duplicate from here",
-}
-
 _UNITS = (("GiB", 1 << 30), ("MiB", 1 << 20), ("KiB", 1 << 10))
 
 
@@ -89,38 +76,6 @@ def histogram(values: Sequence[float], ladder: Sequence[float] = DEPTH_LADDER) -
         bar = "█" * max(1, round(BAR_WIDTH * counts[i] / peak)) if counts[i] else ""
         rows.append((label, counts[i], bar))
     return rows
-
-
-def kinship_histogram(pairs: Sequence[float]) -> tuple[list[tuple[str, int, str, str]], int, float]:
-    """Bucket KING kinship values: (rows, pairs below the first bin, its floor).
-
-    Leading bins are kept from the floor so every table starts in the same
-    place; empty trailing bins are trimmed; interior zeros are kept,
-    because a gap between degrees is exactly what a reader is looking for.
-    """
-    edges = [KINSHIP_STEP * (k + 1) for k in range(KINSHIP_BINS)]
-    counts = [0] * KINSHIP_BINS
-    below = 0
-    for value in pairs:
-        if value < edges[0]:
-            below += 1
-            continue
-        index = KINSHIP_BINS - 1
-        for k in range(1, KINSHIP_BINS):
-            if value < edges[k]:
-                index = k - 1
-                break
-        counts[index] += 1
-    occupied = [k for k, count in enumerate(counts) if count]
-    if not occupied:
-        return [], below, edges[0]
-    peak = max(counts)
-    rows = []
-    for k in range(occupied[-1] + 1):
-        label = f"{edges[k]:.3f}–{edges[k + 1]:.3f}" if k + 1 < KINSHIP_BINS else f"{edges[k]:.3f}+"
-        bar = "█" * max(1, round(BAR_WIDTH * counts[k] / peak)) if counts[k] else ""
-        rows.append((label, counts[k], bar, KINSHIP_MARKS.get(k, "")))
-    return rows, below, edges[0]
 
 
 def table(headers: Sequence[str], rows: Iterable[Sequence[str]], *, align: str = "") -> list[str]:

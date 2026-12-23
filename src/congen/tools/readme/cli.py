@@ -31,7 +31,7 @@ from .gate import evaluate
 from .harvest import Harvester
 from .record import RECORD_JSON, DatasetRecord, load_record
 from .render import OUTPUT_NAME, build_context, write_document, would_change_document
-from .sample_qc import load_sample_qc
+from .package import PackageError, load_package
 
 DEFAULT_WORKERS = 6
 
@@ -256,7 +256,11 @@ def _refresh(
 
 
 def context_for(entry, vgp=None, tools=None):
-    """Assemble a render context from local files only."""
+    """Assemble a render context from local files only.
+
+    Raises `PackageError` when the species has a sample QC package that
+    cannot be rendered.
+    """
     dataset = load_record(entry.path / RECORD_JSON) or DatasetRecord(subject=entry.key)
     record = load_validation(entry.path / "validation.json")
     verdict = evaluate(entry.path, record, harvested_accession=dataset.accession)
@@ -267,7 +271,7 @@ def context_for(entry, vgp=None, tools=None):
         record,
         vgp=vgp,
         tools=tools,
-        sample_qc=load_sample_qc(entry.path),
+        package=load_package(entry.path),
     )
 
 
@@ -281,8 +285,16 @@ def _render(
     json_path: Path | None,
 ) -> None:
     rows = []
+    broken: list[tuple[str, PackageError]] = []
     for entry in species:
-        context = context_for(entry, vgp, tools)
+        try:
+            context = context_for(entry, vgp, tools)
+        except PackageError as exc:
+            # Never rendered without its package: that would publish the
+            # species with no sample QC, or worse, stale sample QC. Its
+            # existing README is left alone and the run fails.
+            broken.append((entry.key, exc))
+            continue
         path = entry.path / output_name
         did = (
             would_change_document(context, path)
@@ -296,6 +308,8 @@ def _render(
         cited = "cited" if context.verdict.cited else "uncited"
         mark = ("STALE" if did else "current") if check_only else ("written" if did else "unchanged")
         click.echo(f"{key:44} {mode:10} {cited:8} {mark}")
+    for key, _ in broken:
+        click.echo(f"{key:44} {'package':10} {'error':8} not rendered")
 
     changed = [key for key, _, did in rows if did]
     full = sum(1 for _, c, _ in rows if c.verdict.is_full)
@@ -305,6 +319,7 @@ def _render(
         f"{len(rows)} species · {cited} full and cited · {full - cited} citations blocked "
         f"· {len(rows) - full} truncated · {len(changed)} "
         f"{'out of date' if check_only else 'written'}"
+        + (f" · {len(broken)} with a broken sample QC package" if broken else "")
     )
 
     if json_path:
@@ -325,10 +340,26 @@ def _render(
                         "changed": did,
                     }
                     for key, context, did in rows
-                ]
+                ],
+                "errors": [
+                    {"subject": key, "problems": exc.problems} for key, exc in broken
+                ],
             },
         )
 
+    if broken:
+        click.echo("", err=True)
+        click.echo(
+            f"{len(broken)} species have a sample QC package that cannot be rendered; "
+            "their documents were left untouched:",
+            err=True,
+        )
+        for key, exc in broken:
+            for problem in exc.problems:
+                click.echo(f"  {key}: {problem}", err=True)
+
+    if broken:
+        sys.exit(EXIT_PROBLEM)
     if check_only and changed:
         click.echo("", err=True)
         click.echo(
@@ -363,10 +394,13 @@ def _gate_report(
     """
     repo, species = _resolve(targets, all_species or not targets, clade, metadata_root)
     tools = load_tool_citations(repo.root)
-    rows = [
-        (entry.key, context_for(entry, repo.vgp_list, tools).verdict)
-        for entry in species
-    ]
+    rows = []
+    broken = []
+    for entry in species:
+        try:
+            rows.append((entry.key, context_for(entry, repo.vgp_list, tools).verdict))
+        except PackageError as exc:
+            broken.append((entry.key, exc))
 
     full = [row for row in rows if row[1].is_full]
     cited = [row for row in full if row[1].cited]
@@ -392,7 +426,13 @@ def _gate_report(
                 + (f"  consequent={consequent}" if consequent else "")
             )
         click.echo("")
+    if broken:
+        click.echo("sample QC package cannot be rendered:")
+        for key, exc in broken:
+            click.echo(f"  {key:42} {'; '.join(exc.problems)}")
+        click.echo("")
     click.echo(
-        f"{len(rows)} species · {len(cited)} full and cited · "
+        f"{len(rows) + len(broken)} species · {len(cited)} full and cited · "
         f"{len(blocked)} citations blocked · {len(truncated)} truncated"
+        + (f" · {len(broken)} broken packages" if broken else "")
     )

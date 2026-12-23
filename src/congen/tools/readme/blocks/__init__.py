@@ -24,7 +24,7 @@ from congen.core.validation_record import ValidationRecord
 
 from ..gate import Verdict
 from ..record import DatasetRecord
-from ..sample_qc import SampleQc
+from ..package import Package
 
 
 @dataclass(frozen=True)
@@ -39,9 +39,9 @@ class Context:
     #: Pipeline and assembly credit, `references/tool_citations.yaml`.
     #: Local, so rendering stays offline.
     tools: dict[str, ToolCitation] = field(default_factory=dict)
-    #: The species' committed sample QC (`sample_qc.tsv`). `None` until
-    #: someone has done it for this species.
-    sample_qc: SampleQc | None = None
+    #: The species' sample QC publication package, exported from the species
+    #: review. `None` when the species has none: then no sample QC is shown.
+    package: Package | None = None
     #: Object path -> reference tag, assigned once by the renderer so a
     #: block can cite a file without knowing how it will be linked.
     refs: dict[str, str] = field(default_factory=dict)

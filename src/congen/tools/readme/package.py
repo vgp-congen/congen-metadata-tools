@@ -9,12 +9,12 @@ species directory:
     sample_qc/decisions.tsv  pairs.tsv  kinship.tsv  figures/  [pca/]
     sample_qc/publication.json  provenance.json
 
-Once a species has `sample_qc/publication.json` the package is the only
-authority for its sample QC. The README is rendered from the package and
-from nothing else about sample QC: the older rule-based files
+The package is the only authority for a species' sample QC, and the
+README is rendered from it and from nothing else about sample QC. A
+species without one shows no sample QC at all. The older rule-based files
 (`sample_qc_evidence.md`, `sample_qc_note.md`, `sample_qc/sources.json`,
-`sample_qc/genomeark/`) are never read for such a species, even if they
-are still lying around.
+`sample_qc/genomeark/`, `qc_reason` prefixes) are not read by anything:
+the code that read them was removed in 0.7.0.
 
 A package that is incomplete or inconsistent is an error, never a reason
 to fall back to the older view: falling back would publish exactly the

@@ -11,7 +11,7 @@ Population-genomic variant calls for 21 *Podarcis raffonei* samples ([NCBI taxon
 >
 > See [References](#references).
 >
-> **Sample QC** · not yet done for this species: no sample has been checked.
+> **Sample QC** · not available for this species yet.
 >
 > Full report: [`VALIDATION.md`](VALIDATION.md) · check definitions: [`CHECKS.md`](../../../CHECKS.md) · baseline description: [`README.txt`](README.txt)
 
@@ -41,23 +41,7 @@ Population-genomic variant calls for 21 *Podarcis raffonei* samples ([NCBI taxon
 
 ## Sample QC
 
-All 21 samples: sample QC has not been done for this species. Per-sample values are in [`qc_report.tsv`][qc/qc_report.tsv], [`individuals.imiss`][qc/individuals.imiss] and [`individuals.het`][qc/individuals.het]; plots in [the snpArcher QC dashboard][qc/qc_dashboard.html].
-
-**Mean depth 17.3×** (IQR 15.2–22.4), over mapped reads.
-
-| mean depth | samples |  |
-|---|---:|---|
-| 5–10× | 2 | ██████ |
-| 10–15× | 3 | █████████ |
-| 15–20× | 6 | ██████████████████ |
-| 20–30× | 10 | ██████████████████████████████ |
-
-|  | median | range |
-|---|---|---|
-| Mean depth | 17.3× | 9.7× `SAMN40540468` – 27.9× `SAMN40540461` |
-| Reads mapped | 99.8% | 99.6% `SAMN40540471` – 99.9% `SAMN40540465` |
-| Missingness F_MISS | 0.072 | 0.031 `SAMN40540461` – 0.109 `SAMN40540469` |
-| Inbreeding coefficient F | 0.762 | 0.667 `SAMN40540468` – 0.960 `SAMN40540464` |
+Sample QC is not available for this species yet.
 
 ## References
 
