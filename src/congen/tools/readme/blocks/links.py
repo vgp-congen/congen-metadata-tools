@@ -20,7 +20,7 @@ from __future__ import annotations
 from congen.core.remote.genomeark import BASE_URL
 
 from ..format import alert, details, human_size, sentence_list, table
-from ..sample_qc import TABLE
+from ..package import TABLE, UNRELATED, WILD
 from . import Context, Rendered
 
 #: What people come here for. Order is the order of the table.
@@ -56,7 +56,7 @@ EXCLUDED = ("README.txt", "sample_sheet.csv")
 
 BAMS = "bams/"
 
-#: Where `sample_qc.tsv` can be fetched without cloning the repository.
+#: Where the sample QC tables can be fetched without cloning the repository.
 RAW_METADATA = "https://raw.githubusercontent.com/vgp-congen/congen-metadata/main/species"
 
 
@@ -76,9 +76,9 @@ def render(context: Context) -> Rendered:
         "`--no-sign-request` or it will try to sign the request and fail.",
         "",
     ]
-    passing = _passing_recipe(context)
-    if passing:
-        lines += [*passing, ""]
+    lists = _sample_lists(context)
+    if lists:
+        lines += [*lists, ""]
 
     rows = []
     for path, blurb in PRIMARY:
@@ -137,39 +137,72 @@ def render(context: Context) -> Rendered:
     return Rendered(lines)
 
 
-def _passing_recipe(context: Context) -> list[str]:
-    """Fetch only the samples that pass sample QC.
+def _sample_lists(context: Context) -> list[str]:
+    """Commands for each sample list the review offers, then the VCF and BAMs for one.
 
-    Column positions are fixed by the repo's `SAMPLE_QC.md`: `qc` is the
-    second, `sample_type` the fourth. The VCF's sample names are the
-    sheet's `sample_id`s, which is what `bcftools view -S` matches on.
+    Four lists: the default cohort, its strict subset, every sample that
+    passes QC, and the wild or possibly wild ones among those. A list with
+    no samples gets no command. Column positions come from the tables'
+    headers, so the commands follow the exporter if it adds a column. The
+    VCF's sample names are the sheet's `sample_id`s, which is what
+    `bcftools view -S` matches on.
     """
-    qc = context.sample_qc
-    if qc is None or not qc.passing:
+    package = context.package
+    if package is None:
         return []
-    dataset = context.dataset
-    objects = dataset.objects or {}
-    vcf = next((path for path in ("vcfs/filtered.vcf.gz", "vcfs/raw.vcf.gz") if path in objects), None)
+    if not package.passing:
+        return ["No sample passes sample QC, so there are no sample lists to fetch."]
+    q, u = package.table_columns, package.unrelated_columns
+    sid, qc, dna, kind = (f"${q[c]}" for c in ("sample_id", "qc", "dna_quality", "sample_type"))
+    usid, in_set = f"${u['sample_id']}", f"${u['in_set']}"
+    wild = " || ".join(f'{kind} == "{name}"' for name in WILD)
+    lists = [
+        (
+            "default", package.selected, "the default cohort",
+            f"awk -F'\\t' 'NR > 1 && {in_set} == \"yes\" {{ print {usid} }}' {UNRELATED}",
+        ),
+        (
+            "strict", package.strict, "the strict subset: default cohort with dna_quality = pass",
+            f"awk -F'\\t' 'NR == FNR {{ if (FNR > 1 && {in_set} == \"yes\") keep[{usid}] = 1; next }} "
+            f"FNR > 1 && ({sid} in keep) && {dna} == \"pass\" {{ print {sid} }}' {UNRELATED} {TABLE}",
+        ),
+        (
+            "pass", package.passing, "every sample that passes QC",
+            f"awk -F'\\t' 'NR > 1 && {qc} == \"pass\" {{ print {sid} }}' {TABLE}",
+        ),
+        (
+            "wild", package.wild_passing, "wild or possibly wild samples that pass QC",
+            f"awk -F'\\t' 'NR > 1 && {qc} == \"pass\" && ({wild}) {{ print {sid} }}' {TABLE}",
+        ),
+    ]
+    lists = [entry for entry in lists if entry[1]]
     species = f"{context.species.clade}/{context.species.slug}"
-    prefix = dataset.prefix
-    keep = qc.passing
     out = [
-        f"**Only the samples that pass sample QC** ({len(keep)} of {len(qc.rows)}):",
+        f"**Sample lists from the sample QC.** Fetch [`{TABLE}`]({TABLE}) and "
+        f"[`{UNRELATED}`]({UNRELATED}), then make the list you want:",
         "",
         "```bash",
-        '# their IDs; add  && $4 ~ /^wild/  to keep wild and wild (possible) only',
-        f"curl -sL {RAW_METADATA}/{species}/{TABLE} \\",
-        "  | awk -F'\\t' 'NR > 1 && $2 == \"pass\" { print $1 }' > pass.txt",
+        f"base={RAW_METADATA}/{species}",
+        f'curl -sLO "$base/{TABLE}"',
+        f'curl -sLO "$base/{UNRELATED}"',
     ]
+    for name, members, label, command in lists:
+        out += ["", f"# {label} ({plural(len(members), 'sample')})", f"{command} > {name}.txt"]
+
+    dataset = context.dataset
+    objects = dataset.objects or {}
+    prefix = dataset.prefix
+    name, members, label, _ = lists[0]
+    vcf = next((path for path in ("vcfs/filtered.vcf.gz", "vcfs/raw.vcf.gz") if path in objects), None)
     if vcf:
         out += [
             "",
-            f"# the VCF with only those samples; reads the whole "
+            f"# the VCF with only the samples in one list; reads the whole "
             f"{human_size(objects[vcf]['size'])} file",
-            f"bcftools view -S pass.txt -Oz -o {context.species.slug}.pass.vcf.gz \\",
+            f"bcftools view -S {name}.txt -Oz -o {context.species.slug}.{name}.vcf.gz \\",
             f"  {BASE_URL}/{prefix}/{vcf}",
         ]
-    bams = [f"{BAMS}{sample}.bam" for sample in keep if f"{BAMS}{sample}.bam" in objects]
+    bams = [f"{BAMS}{sample}.bam" for sample in members if f"{BAMS}{sample}.bam" in objects]
     if bams:
         index = next(
             (suffix for suffix in (".bam.csi", ".bam.bai") if any(p.endswith(suffix) for p in objects)),
@@ -180,15 +213,20 @@ def _passing_recipe(context: Context) -> list[str]:
             size += sum(objects.get(path[:-4] + index, {}).get("size", 0) for path in bams)
         out += [
             "",
-            f"# their alignments, {human_size(size)}",
-            "while read s; do",
-            f"  aws s3 cp --no-sign-request s3://genomeark/{prefix}/{BAMS}$s.bam ./bams/",
+            f"# alignments for {label}, {human_size(size)}",
+            "mkdir -p bams",
+            "while read -r s; do",
+            f'  aws s3 cp --no-sign-request "s3://genomeark/{prefix}/{BAMS}$s.bam" ./bams/',
         ]
         if index:
-            out.append(f"  aws s3 cp --no-sign-request s3://genomeark/{prefix}/{BAMS}$s{index} ./bams/")
-        out.append("done < pass.txt")
+            out.append(f'  aws s3 cp --no-sign-request "s3://genomeark/{prefix}/{BAMS}$s{index}" ./bams/')
+        out.append(f"done < {name}.txt")
     out.append("```")
     return out
+
+
+def plural(count: int, noun: str) -> str:
+    return f"{count} {noun if count == 1 else noun + 's'}"
 
 
 def _recipes(prefix: str) -> list[str]:

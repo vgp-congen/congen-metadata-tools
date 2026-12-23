@@ -24,7 +24,7 @@ not restated here.
 | Outlier flagging | **none** | the only available thresholds are not about samples — see Part 3 |
 | Depth distribution | pinned bucket ladder, empty edges trimmed | adaptive bucketing collapses heavy-tailed cohorts — see Part 3 |
 | GenomeArk browse links | none exist; the links block **is** the index | no browse UI covers `downstream_analyses/` — see Part 3 |
-| Citations source | curated file in the repo | live lookup resolves 8% and cannot be hand-corrected |
+| Citations source | the species' sample QC package (was: curated file in the repo, retired in 0.7.0) | the species review is the one authority for which study generated the reads |
 | Failure rendering | two document modes, one gated block | no per-block graceful degradation |
 | Block order | Validation, Description, Sample QC, References, Getting the data | the download block is the longest and least interesting first |
 | Supplementary facts | rendered only when they deviate; suppressed ones go to `<details>` | ten description rows buried the five that vary — see Part 1 |
@@ -267,7 +267,12 @@ is preserved for free, because block 1 is always rendered and always first:
 
 Same at-a-glance signal as truncation, with a useful document underneath.
 
-**Sample QC rides in the same callout** (added in 0.6.0). The banner is
+**Sample QC rides in the same callout** (added in 0.6.0).
+*Since 0.7.0 the lines come from the species' sample QC package (see
+Part 3, Sample QC): an empty default cohort (`CAUTION`), fewer than 10 in it,
+a package that does not match the sheet, or a package reviewed against another
+assembly (`WARNING`); a species without a package gets the plain line. The
+rest of this paragraph describes 0.6.x.* The banner is
 presentation, not validation: `validation.json` still answers only whether
 GenomeArk matches what was run, and nothing about sample QC is written to it or
 read back from it. A sample-QC line appears only when it changes whether the data
@@ -525,6 +530,47 @@ The variant-site count is free: `individuals.imiss` carries `N_DATA`, which is
 
 ### Sample QC
 
+#### Rendered from the species' publication package — 0.7.0
+
+Superseding the subsection below. Sample QC is now decided in the species
+review (sample-evidence-v2), whose exporter writes a package into each species
+directory: `sample_qc.tsv`, `unrelated.tsv`, `populations.tsv` and
+`sample_qc/` (summary, decisions, papers, working record, decision log,
+reviewed pairs, measured kinship pairs, figures, `publication.json`,
+`provenance.json`). A species with `sample_qc/publication.json` is rendered
+from its package and from nothing else about sample QC; a species without one
+shows a single line saying sample QC is not available yet. The 0.6.x
+rule-based path — `qc_reason` prefixes, the species note,
+`sample_qc_evidence.md`, `sources.json` ETags, the KING histogram from
+`sample_qc/genomeark/plink.king` — was removed, as were those files from the
+metadata repo.
+
+A package that is incomplete (a required file, or any file `provenance.json`
+lists, missing), of an unknown schema, for another species, or whose counts
+disagree with its own tables is an error (`PackageError`): `congen readme`
+leaves that species' document alone, renders the rest, and exits 1. Never a
+fallback, which would publish exactly the reasoning the package replaces.
+
+What the document shows for an exported species:
+
+- **Dataset table:** pass QC, default cohort with the strict subset, review
+  status, linking the tables and `sample_qc/README.md`.
+- **Sample QC:** the review status first — reviewed by whom, when, at which
+  evidence commit, or an `IMPORTANT` "Unreviewed: awaiting human review" —
+  then the counts, a population table, why samples are outside the default
+  cohort (one line, by category), open decisions (`WARNING`), the
+  experimental DNA quality screen (`CAUTION`, whenever it flagged anything),
+  kinship coverage, links to the package's pages, and snpArcher's per-sample
+  metrics over the passing samples, collapsed. Detail lives in
+  `sample_qc/README.md`.
+- **References:** see Part 4.
+- **Getting the data:** commands for the default cohort, the strict subset,
+  every passing sample and the wild passing samples, none for an empty list,
+  with columns located from the tables' headers; the VCF and BAM commands use
+  the first non-empty list.
+
+#### The 0.6.x design
+
 #### Sample QC is decided by people, and reported here — settled 2026-12
 
 The larger filtering and QC conversation deferred below has happened. Its
@@ -779,7 +825,8 @@ aws s3 sync --no-sign-request --exclude '*.zarr/*' s3://genomeark/.../callable_s
 The ranged read leads, because most people asking how to get a 4 GiB VCF should
 not be downloading it.
 
-When the species has sample QC, a recipe for **the passing samples only** comes
+*(0.6.x; since 0.7.0 the four sample lists come from the package — see Part 3,
+Sample QC.)* When the species has sample QC, a recipe for **the passing samples only** comes
 first: fetch `sample_qc.tsv` from the repo's raw URL, keep `qc == pass` (column
 2; add `sample_type` starting `wild`, column 4, for wild and wild (possible) only), then
 `bcftools view -S` on the VCF — whose sample names are the sheet's `sample_id`s —
@@ -805,6 +852,19 @@ This is why a block returns `(lines, refs)` rather than lines: any block can cit
 any file, and only the renderer knows where the definitions go. See Part 5.
 
 ## Part 4 — Citations
+
+> **Retired in 0.7.0.** `congen citations`, its review queue
+> (`references/citations-review.md`), its record
+> (`references/bioproject_citations.json`), the Europe PMC and doi.org
+> lookups and `CitationIndex` were removed. Which study generated a
+> BioProject's reads is now decided in the species' sample review
+> (sample-evidence-v2) and published in its sample QC package
+> (`sample_qc/publication.json`); the References block joins those paper
+> matches to the validated BioProject list. Gates A and B are unchanged, and a
+> paper match can never add a BioProject. A species without a package shows
+> project links only. Pipeline and assembly credit still comes from
+> `references/tool_citations.yaml`. This part is kept as the record of why the
+> framework existed and what was measured.
 
 ### Live lookup does not work — measured
 
@@ -1317,6 +1377,12 @@ failure. Exit 1 means *error findings exist*, which is a fact about the metadata
 — the corpus has four, awaiting human fixes — and the documents must still be
 regenerated, since the generated README is where those errors get announced.
 Exit 2 and above still fail the job.
+
+**Phase 7 — sample QC packages (0.7.0).** The species README renders sample
+QC solely from the package the species review exports (Part 3, Sample QC), and
+References credits the review's source papers (Part 4). `congen citations` and
+the legacy sample QC path were removed. The metadata workflow must drop its
+`congen citations` steps when it moves its pin to 0.7.0.
 
 ### Constraints held throughout
 

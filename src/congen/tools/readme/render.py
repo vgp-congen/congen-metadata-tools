@@ -72,8 +72,8 @@ def build_context(
     verdict: Verdict,
     record: ValidationRecord | None,
     vgp: VgpReferenceList | None = None,
-    citations=None,
-    sample_qc=None,
+    tools=None,
+    package=None,
 ) -> Context:
     """Assign a reference tag to every linkable object, once.
 
@@ -89,8 +89,8 @@ def build_context(
         verdict=verdict,
         record=record,
         vgp=vgp,
-        citations=citations,
-        sample_qc=sample_qc,
+        tools=tools or {},
+        package=package,
         refs=refs,
     )
 

@@ -2,10 +2,14 @@
 
 Population-genomic variant calls for 21 *Podarcis raffonei* samples ([NCBI taxon 65483](https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?id=65483)), produced by snpArcher against `GCA_027172205.1` and published on GenomeArk.
 
-> [!TIP]
+> [!CAUTION]
 > **PASS** · validated 2026-09-10 · `GCA_027172205.1`
 >
 > Metadata agrees with the data published on GenomeArk.
+>
+> **Sample QC** · **Unreviewed: awaiting human review**. The default cohort, exclusions and source papers were prepared by AI review agents and may change. See [Sample QC](#sample-qc).
+>
+> **Sample QC** · no sample is in the default cohort (19 of 21 pass QC). See [Sample QC](#sample-qc).
 >
 > Full report: [`VALIDATION.md`](VALIDATION.md) · check definitions: [`CHECKS.md`](../../../CHECKS.md) · baseline description: [`README.txt`](README.txt)
 
@@ -17,9 +21,9 @@ Population-genomic variant calls for 21 *Podarcis raffonei* samples ([NCBI taxon
 | Reference assembly | [`GCA_027172205.1`](https://www.ncbi.nlm.nih.gov/datasets/genome/GCA_027172205.1/) — rPodRaf1.hap1, Chromosome |
 | Variant caller | gatk 4.6.2.0 |
 | Samples | 21, all from SRA runs |
-| Pass sample QC | **18** of 21 · 3 fail: pool-seq 1, QC problem 1, duplicate 1 · [`sample_qc.tsv`](sample_qc.tsv) · [evidence](sample_qc_evidence.md) · [rules](../../../SAMPLE_QC.md) |
-| Sample type, passing | 14 wild · 1 wild (possible) · 2 captive breeding · 1 unknown |
-| Location, passing | 9 with coordinates · 4 with a place name only · 5 with none |
+| Pass sample QC | **19** of 21 · [`sample_qc.tsv`](sample_qc.tsv) |
+| Default cohort | **0** of 21 · [`unrelated.tsv`](unrelated.tsv) |
+| Sample QC review | **Unreviewed** · awaiting human review · [summary](sample_qc/README.md) |
 | Variant sites | 9,439,207 |
 
 <details>
@@ -38,45 +42,70 @@ Population-genomic variant calls for 21 *Podarcis raffonei* samples ([NCBI taxon
 
 ## Sample QC
 
-The 18 of 21 samples that pass sample QC. Per-sample values are in [`qc_report.tsv`][qc/qc_report.tsv], [`individuals.imiss`][qc/individuals.imiss] and [`individuals.het`][qc/individuals.het]; plots in [the snpArcher QC dashboard][qc/qc_dashboard.html].
+> [!IMPORTANT]
+> **Unreviewed: awaiting human review.** Prepared by AI review agents (Claude Opus) on 2026-12-21. No person has yet signed off on the species as a whole. Counts, exclusions and source papers may change when someone does.
+>
+> [Provenance](sample_qc/provenance.json)
 
-**Mean depth 18.8×** (IQR 15.5–22.3), over mapped reads.
+> [!CAUTION]
+> **No sample is in the default cohort.** 19 samples pass QC, but none is wild or possibly wild.
 
-| mean depth | samples |  |
+**19 of 21** pass QC. The **default cohort** is a suggested starting set for population genetic analyses, drawn from wild or possibly wild samples that pass QC without a DNA quality concern and pruned for close relatives. Some relatives may remain.
+
+| Population | Samples | Pass QC | Wild, passing | Default cohort | Strict |
+|---|---:|---:|---:|---:|---:|
+| La Canna | 10 | 10 | 0 | 0 | 0 |
+| Strombolicchio | 11 | 9 | 0 | 0 | 0 |
+| **Total** | 21 | 19 | 0 | 0 | 0 |
+
+Membership and the evidence for each population: [`populations.tsv`](populations.tsv).
+
+**Outside the default cohort (21):** 19 sample type · 2 QC failure. Each sample's reason is in the [summary](sample_qc/README.md).
+
+> [!CAUTION]
+> **DNA quality filtering is experimental.** The contamination screen draws on theory and simulated mixtures of sequencing reads. It has yet to be validated against known DNA mixtures prepared in the lab. A flag alone cannot establish contamination: low coverage and mapping errors can produce similar signals.
+>
+> DNA quality among samples that pass QC: 17 pass · 1 pass with notes · 1 pass with concern.
+
+[**Sample selection, figures and per-sample reasons**](sample_qc/README.md) · [Decisions](sample_qc/decisions.md) · [Source papers](sample_qc/papers.md) · [Working record](sample_qc/calls.md) · [Sample lists to download](#getting-the-data) · [How sample QC works](../../../SAMPLE_QC.md)
+
+**Kinship** · [200 measured pairs](sample_qc/kinship.tsv) of 210 possible; an unmeasured pair is not evidence of unrelatedness · [plot](sample_qc/figures/relatedness.png) · [2 pairs reviewed individually](sample_qc/pairs.tsv)
+
+<details>
+<summary>Pipeline QC for the 19 samples that pass QC</summary>
+
+**Mean depth 20.3×** (IQR 15.6–22.7), over mapped reads.
+
+| Mean depth | Samples |  |
 |---|---:|---|
 | 5–10× | 1 | ███ |
-| 10–15× | 2 | ███████ |
-| 15–20× | 6 | ████████████████████ |
-| 20–30× | 9 | ██████████████████████████████ |
+| 10–15× | 2 | ██████ |
+| 15–20× | 6 | ██████████████████ |
+| 20–30× | 10 | ██████████████████████████████ |
 
-|  | median | range |
+| Pipeline metric | Median | Range |
 |---|---|---|
-| Mean depth | 18.8× | 9.9× `SAMN40540466` – 27.9× `SAMN40540461` |
+| Mean depth | 20.3× | 9.9× `SAMN40540466` – 27.9× `SAMN40540461` |
 | Reads mapped | 99.8% | 99.6% `SAMN40540471` – 99.9% `SAMN40540465` |
-| Missingness F_MISS | 0.065 | 0.031 `SAMN40540461` – 0.109 `SAMN40540469` |
-| Inbreeding coefficient F | 0.859 | 0.714 `SAMN40540469` – 0.960 `SAMN40540464` |
+| Missingness F_MISS | 0.057 | 0.031 `SAMN40540461` – 0.109 `SAMN40540469` |
+| Inbreeding coefficient F | 0.956 | 0.714 `SAMN40540469` – 0.960 `SAMN40540464` |
 
-**Kinship between these samples** (KING, [`plink.king`](sample_qc/genomeark/plink.king)): 10 pairs, 4 of them below 0.044 and not shown. Bin edges fall on the standard KING cutoffs.
+[`qc_report.tsv`][qc/qc_report.tsv] · [`individuals.imiss`][qc/individuals.imiss] · [`individuals.het`][qc/individuals.het] · [`qc_dashboard.html`][qc/qc_dashboard.html]
 
-| KING | pairs |  |  |
-|---|---:|---|---|
-| 0.044–0.088 | 2 | ██████████████████████████████ |  |
-| 0.088–0.133 | 1 | ███████████████ | second degree from here |
-| 0.133–0.177 | 0 |  |  |
-| 0.177–0.221 | 1 | ███████████████ | first degree from here |
-| 0.221–0.265 | 1 | ███████████████ |  |
-| 0.265–0.309 | 1 | ███████████████ |  |
+</details>
 
 ## References
 
-These calls were produced by the VGP Conservation Genomics project and published on GenomeArk under `GCA_027172205.1`. The reads they were called from were generated by other people; please cite the BioProjects below.
+These calls were produced by the VGP Conservation Genomics project and published on GenomeArk under `GCA_027172205.1`. The reads they were called from were generated by other people; please cite the studies that generated them, listed below by BioProject.
 
-Citations are recorded for 0 of 2 BioProjects.
+The species review links each BioProject to the study that generated its reads; the evidence is in [`papers.md`](sample_qc/papers.md). **These matches await human review.**
 
-- **[PRJNA1089471](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA1089471)** · 0 samples
-  - *citation not yet reviewed*
-- **[PRJNA715201](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA715201)** · 0 samples
-  - *citation not yet reviewed*
+Source papers are recorded for 21 of 21 samples (2 of 2 BioProjects).
+
+- **[PRJNA1089471](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA1089471)** · 20 samples · PRJNA1089471 title
+  - Gabrielli M et al. (2026) The relationship between genomic variation and genetic load. Heredity [doi:10.1038/s41437-026-00835-8](https://doi.org/10.1038/s41437-026-00835-8) · [evidence](sample_qc/papers.md#prjna1089471)
+- **[PRJNA715201](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA715201)** · 1 sample · PRJNA715201 title
+  - Yang W et al. (2021) Extensive introgression and mosaic genomes. Nature Communications 12:2762 [doi:10.1038/s41467-021-22949-9](https://doi.org/10.1038/s41467-021-22949-9) · [evidence](sample_qc/papers.md#prjna715201)
 
 Variants were called with snpArcher and GATK against a Vertebrate Genomes Project assembly. Citations for the pipeline and the reference assembly are not recorded yet (`references/tool_citations.yaml`).
 
@@ -84,21 +113,25 @@ Variants were called with snpArcher and GATK against a Vertebrate Genomes Projec
 
 Everything below is under `s3://genomeark/downstream_analyses/conservation_genomics/variant_calling/GCA_027172205.1/`. The bucket is public and needs no credentials, but the AWS CLI needs `--no-sign-request` or it will try to sign the request and fail.
 
-**Only the samples that pass sample QC** (18 of 21):
+**Sample lists from the sample QC.** Fetch [`sample_qc.tsv`](sample_qc.tsv) and [`unrelated.tsv`](unrelated.tsv), then make the list you want:
 
 ```bash
-# their IDs; add  && $4 ~ /^wild/  to keep wild and wild (possible) only
-curl -sL https://raw.githubusercontent.com/vgp-congen/congen-metadata/main/species/reptiles/podarcis-raffonei/sample_qc.tsv \
-  | awk -F'\t' 'NR > 1 && $2 == "pass" { print $1 }' > pass.txt
+base=https://raw.githubusercontent.com/vgp-congen/congen-metadata/main/species/reptiles/podarcis-raffonei
+curl -sLO "$base/sample_qc.tsv"
+curl -sLO "$base/unrelated.tsv"
 
-# the VCF with only those samples; reads the whole 4.0 GiB file
+# every sample that passes QC (19 samples)
+awk -F'\t' 'NR > 1 && $2 == "pass" { print $1 }' sample_qc.tsv > pass.txt
+
+# the VCF with only the samples in one list; reads the whole 4.0 GiB file
 bcftools view -S pass.txt -Oz -o podarcis-raffonei.pass.vcf.gz \
   https://genomeark.s3.amazonaws.com/downstream_analyses/conservation_genomics/variant_calling/GCA_027172205.1/vcfs/raw.vcf.gz
 
-# their alignments, 55.9 GiB
-while read s; do
-  aws s3 cp --no-sign-request s3://genomeark/downstream_analyses/conservation_genomics/variant_calling/GCA_027172205.1/bams/$s.bam ./bams/
-  aws s3 cp --no-sign-request s3://genomeark/downstream_analyses/conservation_genomics/variant_calling/GCA_027172205.1/bams/$s.bam.csi ./bams/
+# alignments for every sample that passes QC, 55.9 GiB
+mkdir -p bams
+while read -r s; do
+  aws s3 cp --no-sign-request "s3://genomeark/downstream_analyses/conservation_genomics/variant_calling/GCA_027172205.1/bams/$s.bam" ./bams/
+  aws s3 cp --no-sign-request "s3://genomeark/downstream_analyses/conservation_genomics/variant_calling/GCA_027172205.1/bams/$s.bam.csi" ./bams/
 done < pass.txt
 ```
 
