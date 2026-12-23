@@ -289,18 +289,18 @@ def _render(
     for entry in species:
         try:
             context = context_for(entry, vgp, tools)
+            path = entry.path / output_name
+            did = (
+                would_change_document(context, path)
+                if check_only
+                else write_document(context, path)
+            )
         except PackageError as exc:
             # Never rendered without its package: that would publish the
             # species with no sample QC, or worse, stale sample QC. Its
             # existing README is left alone and the run fails.
             broken.append((entry.key, exc))
             continue
-        path = entry.path / output_name
-        did = (
-            would_change_document(context, path)
-            if check_only
-            else write_document(context, path)
-        )
         rows.append((entry.key, context, did))
 
     for key, context, did in rows:

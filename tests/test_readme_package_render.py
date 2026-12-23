@@ -120,6 +120,20 @@ class TestSection:
         ctx = context(package=write_package(tmp_path / "podarcis-raffonei", notes=True))
         assert "[Notes](sample_qc/notes.md)" in text(stats_block.render(ctx))
 
+    def test_leading_species_warning_in_banner(self, tmp_path):
+        folder = write_package(tmp_path / "podarcis-raffonei", review=ACCEPTED, notes=True)
+        path = folder / "sample_qc/notes.md"
+        path.write_text("> [!WARNING]\n> **Check chromosome labels.**\n> Use the accessions.\n\nDetails below.")
+        banner = render_body(context(package=folder, data=dataset(sra=sra_mapping()))).split("## Dataset")[0]
+        assert "> [!WARNING]" in banner
+        assert "**Check chromosome labels.** Use the accessions. [Species notes](sample_qc/notes.md)" in banner
+        assert "Details below." not in banner
+
+        path.write_text("# Notes\n\n> [!WARNING]\n> A local caveat.")
+        assert not context(package=folder).package.species_warning
+        path.write_text("> [!WARNING]\n> [Compare samples](figures/pca.png)")
+        assert context(package=folder).package.species_warning == "See the species warning before using this dataset."
+
     def test_open_decisions_are_a_warning(self, unreviewed):
         section = text(stats_block.render(unreviewed))
         assert "> [!WARNING]\n> **1 open decision.**" in section

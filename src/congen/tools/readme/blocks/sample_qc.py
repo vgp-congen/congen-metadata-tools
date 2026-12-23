@@ -24,7 +24,7 @@ question: whether GenomeArk matches what was run.
 from __future__ import annotations
 
 from ..format import sentence_list
-from ..package import SUMMARY, TABLE, UNRELATED
+from ..package import NOTES, SUMMARY, TABLE, UNRELATED
 from . import Context
 
 #: A default cohort smaller than this is worth a warning at the top.
@@ -64,6 +64,8 @@ def banner(context: Context) -> tuple[str | None, list[str]]:
         return None, [NOT_AVAILABLE]
 
     lines: list[tuple[str, str]] = [review_line(context)]
+    if package.species_warning:
+        lines.append(("WARNING", f"{package.species_warning} [Species notes]({NOTES})"))
     selected, passing = len(package.selected), len(package.passing)
     if selected == 0:
         lines.append(

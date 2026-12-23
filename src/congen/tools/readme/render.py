@@ -142,7 +142,12 @@ def _truncated_lead(context: Context, binomial: str, n_samples: int) -> str:
     )
 
 
-def render_body(context: Context) -> str:
+def render_body(context: Context, assets: dict[str, bytes] | None = None) -> str:
+    from .report import eligible, render_report
+
+    if eligible(context):
+        return render_report(context, assets)
+
     blocks = FULL_BLOCKS if context.verdict.is_full else TRUNCATED_BLOCKS
     lines = list(_heading(context))
     refs: dict[str, str] = {}
@@ -169,9 +174,9 @@ def render_body(context: Context) -> str:
     return "\n".join(lines)
 
 
-def render_document(context: Context, existing: str = "") -> str:
+def render_document(context: Context, existing: str = "", *, assets=None) -> str:
     """Merge the generated body into `existing`, preserving hand prose."""
-    body = render_body(context)
+    body = render_body(context, assets)
     text = render_managed_blocks(existing, [ManagedBlock(BLOCK_NAME, body)])
     return text if text.endswith("\n") else text + "\n"
 
@@ -187,11 +192,34 @@ def document_for(context: Context, path: Path) -> str:
     return render_document(context, read_existing(path))
 
 
-def write_document(context: Context, path: Path) -> bool:
+def _generate(context: Context, path: Path, *, check: bool) -> bool:
+    """Build the Markdown and images together, including in read-only checks."""
+    from tempfile import NamedTemporaryFile
+
     from congen.core.metadata.writers import write_if_changed
 
-    return write_if_changed(path, document_for(context, path))
+    assets: dict[str, bytes] = {}
+    document = render_document(context, read_existing(path), assets=assets)
+    changed = False
+    for name, content in assets.items():
+        target = path.with_name(name)
+        if target.is_file() and target.read_bytes() == content:
+            continue
+        changed = True
+        if not check:
+            with NamedTemporaryFile(dir=target.parent, delete=False) as tmp:
+                tmp.write(content)
+            staged = Path(tmp.name)
+            staged.chmod(0o644)
+            staged.replace(target)
+    if check:
+        return changed or would_change(path, document)
+    return write_if_changed(path, document) or changed
+
+
+def write_document(context: Context, path: Path) -> bool:
+    return _generate(context, path, check=False)
 
 
 def would_change_document(context: Context, path: Path) -> bool:
-    return would_change(path, document_for(context, path))
+    return _generate(context, path, check=True)

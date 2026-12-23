@@ -4,15 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "congen-metadata-tools"
-version = "0.7.0"
+version = "0.8.0"
 description = "Tools for VGP Conservation Genomics metadata"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
 dependencies = [
-    # Deliberately minimal and pure-Python: no pysam (headers are read via
-    # HTTP Range + zlib) and no boto3 (S3 listing is anonymous ListObjectsV2
-    # over stdlib HTTPS). See docs/validator-design.md.
+    # Pin the raster renderer used for versioned species overviews.
+    "matplotlib==3.10.9",
     "ruamel.yaml>=0.18",
     "click>=8.1",
 ]
@@ -47,3 +46,6 @@ markers = [
     "network: hits GenomeArk/NCBI/ENA; excluded by default, run with -m network",
     "corpus: needs a real congen-metadata checkout; excluded by default, run with -m corpus",
 ]
+
+[tool.setuptools.package-data]
+"congen.tools.readme" = ["ne_110m_land.geojson"]

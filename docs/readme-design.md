@@ -530,7 +530,7 @@ The variant-site count is free: `individuals.imiss` carries `N_DATA`, which is
 
 ### Sample QC
 
-#### Rendered from the species' publication package — 0.7.0
+#### Species reports from the publication package — 0.8.0
 
 Superseding the subsection below. Sample QC is now decided in the species
 review (sample-evidence-v2), whose exporter writes a package into each species
@@ -551,23 +551,50 @@ disagree with its own tables is an error (`PackageError`): `congen readme`
 leaves that species' document alone, renders the rest, and exits 1. Never a
 fallback, which would publish exactly the reasoning the package replaces.
 
-What the document shows for an exported species:
+The review can flag a species-wide issue that affects how people use the
+dataset. Start the exported `sample_qc/notes.md` with a GitHub
+`> [!WARNING]` line, followed by one short quoted paragraph and a blank
+line. The species README banner repeats that paragraph and links to the
+notes. Keep links and figures below the paragraph. A warning containing
+an inline Markdown link or image gets a pointer to the notes in its place.
+Warnings further down the page stay in the notes. This leaves the GenomeArk
+validation result unchanged.
 
-- **Dataset table:** pass QC, default cohort with the strict subset, review
-  status, linking the tables and `sample_qc/README.md`.
-- **Sample QC:** the review status first — reviewed by whom, when, at which
-  evidence commit, or an `IMPORTANT` "Unreviewed: awaiting human review" —
-  then the counts, a population table, why samples are outside the default
-  cohort (one line, by category), open decisions (`WARNING`), the
-  experimental DNA quality screen (`CAUTION`, whenever it flagged anything),
-  kinship coverage, links to the package's pages, and snpArcher's per-sample
-  metrics over the passing samples, collapsed. Detail lives in
-  `sample_qc/README.md`.
-- **References:** see Part 4.
-- **Getting the data:** commands for the default cohort, the strict subset,
-  every passing sample and the wild passing samples, none for an empty list,
-  with columns located from the tables' headers; the VCF and BAM commands use
-  the first non-empty list.
+The report layout requires a complete, citable validation result, a matching
+assembly and sheet, a QC package, and harvested depth and site counts.
+A pass with notes or warnings shows those findings at the top. The
+existing gates still control incomplete, failed, stale and citation-blocked
+records. Species without QC packages retain the baseline document.
+
+- Put the reference assembly, validation link, depth range and cohort size first.
+  Repeat only an explicit leading warning from the species notes. Keep the
+  remaining notes linked with the population and QC evidence.
+- Use the default cohort for the map and the actual fitted samples for the
+  PCA. State when these differ. Split missing coordinates into named places
+  and unknown origins. Never geocode place names or infer a population.
+- With no default cohort, show sequenced samples on the map and use available
+  PCA scores with projections marked. Include reasons for excluding passing
+  wild samples. A package consisting entirely of `pool-seq` samples shows
+  pool counts and omits individual analyses and extraction commands.
+- Derive the sample list from the table headers. Prefer the default cohort,
+  otherwise offer passing individuals with a relatedness caveat. Only show
+  whole-genome extraction if the inventory includes the filtered VCF.
+- Paper matches still join to the validated BioProject list. The human
+  sign-off covers both the sample selection and the paper matches.
+
+The workflow runs `python -m congen.tools.readme.taxonomy` after harvest.
+It retrieves missing taxon IDs in batches from NCBI Taxonomy EFetch and
+records ScientificName and OtherNames/GenbankCommonName. A partial response
+leaves the snapshot unchanged. Rendering works offline. A missing or
+mismatched record leaves the scientific name alone.
+
+The overview uses [Natural Earth 1:110m land](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_land.geojson),
+retrieved 2026-12-19, SHA-256
+`9e0729ee253ca7d7a5c4ae9395fb1902264c5377c52e224d13dd85010e2835d9`.
+The wheel includes the GeoJSON. The renderer builds PNGs in memory and
+compares both the Markdown and image bytes in `--check` mode. Use the same
+render environment for byte comparisons, as raster libraries can vary
+across platforms.
 
 #### The 0.6.x design
 

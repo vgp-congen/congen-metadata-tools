@@ -128,6 +128,7 @@ class Exclusion:
     population: str | None
     category: str
     reason: str
+    decisions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -193,6 +194,8 @@ class Package:
     unrelated_columns: dict[str, int] = field(default_factory=dict)
     #: Rows in `pairs.tsv`: the pairs the review looked at individually.
     reviewed_pairs: int = 0
+    #: Optional leading warning from the exported species notes.
+    species_warning: str = ""
 
     def has(self, path: str) -> bool:
         return path in self.files
@@ -307,6 +310,7 @@ def load_package(species_dir: Path) -> Package | None:
                 population=row.get("population"),
                 category=str(row.get("category") or "unspecified"),
                 reason=str(row.get("reason") or ""),
+                decisions=tuple(row.get("decisions") or ()),
             )
             for row in publication.get("excluded") or []
         ),
@@ -332,7 +336,28 @@ def load_package(species_dir: Path) -> Package | None:
         table_columns=table_columns,
         unrelated_columns=unrelated_columns,
         reviewed_pairs=_count_rows(species_dir / PAIRS),
+        species_warning=_species_warning(species_dir / NOTES) if NOTES in files else "",
     )
+
+
+def _species_warning(path: Path) -> str:
+    """Only a WARNING at the start of the notes is intended for the species banner.
+
+    Keep the banner text free of Markdown links and images. Their relative
+    paths would change meaning in the parent directory.
+    """
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if not lines or lines[0].strip() != "> [!WARNING]":
+        return ""
+    parts = []
+    for line in lines[1:]:
+        if not line.startswith("> "):
+            break
+        parts.append(line[2:].strip())
+    message = " ".join(parts).strip()
+    if not message or "](" in message:
+        return "See the species warning before using this dataset."
+    return message
 
 
 def _json(path: Path, problems: list[str]) -> dict:

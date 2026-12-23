@@ -15,7 +15,7 @@ Three tools.
 | Tool | What it does | Writes |
 |---|---|---|
 | `congen validate` | cross-checks the metadata against GenomeArk. Checks over tiers 0–4, plus tier 5 behind `--check-sra`, and `G020`/`G021` at corpus level | validation reports, behind `--write-reports` |
-| `congen readme` | harvests GenomeArk, NCBI, the QC tables and SRA into `dataset.json`, then renders a `README.md` per species | `dataset.json`, `README.md` |
+| `congen readme` | harvests GenomeArk, NCBI, the QC tables and SRA into `dataset.json`, then renders a `README.md` per species | `dataset.json`, `README.md`, overview PNGs |
 | `congen vgp-list` | refreshes the committed extract of the official VGP ordinal list, and reports how the corpus matches it | `references/vgp_ordinal_list.csv`, behind `--refresh` |
 
 Every generated file is **idempotent**: regenerating without an input change
@@ -73,12 +73,18 @@ writes a package into the species directory: `sample_qc.tsv`, `unrelated.tsv`,
 `papers.md`, `calls.md`, the decision log, reviewed and measured kinship pairs,
 figures, `publication.json` and `provenance.json`.
 
-`congen readme` renders a species' sample QC from that package alone: review
-status, counts, populations, why samples are outside the default cohort, open
-decisions, the DNA quality caution, links to the package's pages, the source
-papers in References, and download commands for the default cohort, strict
-subset, all passing and wild passing samples. A species without
-`sample_qc/publication.json` shows one line: sample QC is not available yet.
+The species report combines the validated release with its sample QC package.
+It shows the reference assembly, depth range, population assignments, review
+status, exclusion categories, notes, open decisions and sources. Maps use
+recorded coordinates. PCA panels use the exported scores. The renderer
+never reclassifies samples. If there is no default cohort it explains why,
+and distinguishes individual QC from pooled sequencing.
+
+After harvesting, run `python -m congen.tools.readme.taxonomy` from the
+metadata root to add missing NCBI Taxonomy records. Use `--fresh` to
+refresh existing names. The offline build reads `references/taxonomy.json`.
+It omits the common name if the assembly, scientific name and taxon disagree.
+`congen readme --all --check` checks both Markdown and generated figures.
 
 A package that is incomplete or inconsistent is an error, not a fallback: that
 species' `README.md` is left as it was, the others are rendered, and the command
@@ -137,11 +143,9 @@ row, not a warning.
 pip install -e '.[dev]'
 ```
 
-The runtime dependencies are deliberately pure-Python — `ruamel.yaml` and
-`click`, nothing else. In particular there is **no pysam** (headers are read via
-HTTP Range requests) and **no boto3** (S3 listing uses anonymous
-`ListObjectsV2` over the standard library). Please keep it that way; see the
-design doc for why.
+The runtime uses `ruamel.yaml`, `click` and a pinned Matplotlib release for
+headless report figures. Header reads use HTTP Range requests and S3
+listings use anonymous `ListObjectsV2`. No GIS installation is required.
 
 ## Tests
 
@@ -188,6 +192,8 @@ Core owns *access* to the data sources; tools own *interpretation*.
 | `CHECKS.md` | `validate --write-reports` | no |
 | `dataset.json` | `readme --refresh` | no |
 | `README.md` | `readme` | only below the `congen:end` marker |
+| `overview.png`, `genetic-structure.png` | `readme` | no |
+| `references/taxonomy.json` | `python -m congen.tools.readme.taxonomy` | no |
 | `references/tool_citations.yaml` | nobody | **yes** |
 | `sample_qc.tsv`, `unrelated.tsv`, `populations.tsv`, `sample_qc/` | the sample-evidence-v2 exporter, copied in by hand | no — change the review and re-export |
 

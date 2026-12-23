@@ -741,6 +741,8 @@ class TestAnUnknownAssemblyIsNotAQuietSkip:
         from congen.tools.validate.runner import run_species
 
         gatherer = ContextGatherer(cache=Cache(enabled=False))
+        # Isolate the NCBI warnings from unrelated live GenomeArk listing failures.
+        monkeypatch.setattr(gatherer.genomeark, "accessions", lambda: [])
         monkeypatch.setattr(gatherer.ncbi, "assembly_info", lambda accession: info)
         monkeypatch.setattr(gatherer.ncbi, "assembly_report", lambda accession: report)
         checks = [registry.get("F024"), registry.get("F001")]
