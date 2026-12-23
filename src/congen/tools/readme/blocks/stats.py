@@ -24,6 +24,8 @@ from . import Context, Rendered
 from .sample_qc import NOT_AVAILABLE_SECTION, plural
 
 HEADING = "## Sample QC"
+#: The repository's description of sample QC, from a species README.
+SAMPLE_QC_METHODS = "../../../SAMPLE_QC.md"
 
 DASHBOARD = "qc/qc_dashboard.html"
 QC_REPORT = "qc/qc_report.tsv"
@@ -252,6 +254,7 @@ def _links(context: Context) -> str:
         links.append(f"[Notes]({NOTES})")
     if package.passing:
         links.append("[Sample lists to download](#getting-the-data)")
+    links.append(f"[How sample QC works]({SAMPLE_QC_METHODS})")
     return " · ".join(links)
 
 

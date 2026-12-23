@@ -155,13 +155,22 @@ class TestSection:
 
 
 class TestBanner:
-    def test_a_healthy_package_adds_nothing(self, accepted):
-        assert sample_qc_block.banner(accepted) == (None, [])
+    def test_an_accepted_package_states_its_review_without_raising_severity(self, accepted):
+        kind, lines = sample_qc_block.banner(accepted)
+        assert kind == "TIP"
+        assert len(lines) == 1
+        assert lines[0].startswith("**Sample QC** · **Reviewed** by Tim on ")
+
+    def test_an_unreviewed_package_is_important_in_the_banner(self, unreviewed):
+        kind, lines = sample_qc_block.banner(unreviewed)
+        assert kind == "IMPORTANT"
+        assert lines[0].startswith("**Sample QC** · **Unreviewed: awaiting human review**")
+        assert validation_block.render(unreviewed).lines[0] in ("> [!IMPORTANT]", "> [!WARNING]", "> [!CAUTION]")
 
     def test_an_empty_cohort_is_a_caution(self, empty):
         kind, lines = sample_qc_block.banner(empty)
         assert kind == "CAUTION"
-        assert lines == ["**Sample QC** · no sample is in the default cohort (19 of 21 pass QC). See [Sample QC](#sample-qc)."]
+        assert lines[-1] == "**Sample QC** · no sample is in the default cohort (19 of 21 pass QC). See [Sample QC](#sample-qc)."
         assert validation_block.render(empty).lines[0] == "> [!CAUTION]"
 
     def test_another_assembly_is_a_warning(self, tmp_path):
@@ -169,7 +178,7 @@ class TestBanner:
         ctx = context(package=directory, data=dataset(accession="GCA_000000001.1"))
         kind, lines = sample_qc_block.banner(ctx)
         assert kind == "WARNING"
-        assert "reviewed against `GCA_027172205.1`" in lines[0]
+        assert "reviewed against `GCA_027172205.1`" in lines[-1]
 
     def test_a_package_that_does_not_match_the_sheet_is_a_warning(self, tmp_path):
         directory = write_package(tmp_path / "podarcis-raffonei")
@@ -179,7 +188,7 @@ class TestBanner:
         unrelated.write_text(unrelated.read_text().replace("SAMN40540475", "SAMN00000001"))
         kind, lines = sample_qc_block.banner(context(package=directory))
         assert kind == "WARNING"
-        assert "1 sample in the sheet has no row and 1 row is not in the sheet" in lines[0]
+        assert "1 sample in the sheet has no row and 1 row is not in the sheet" in lines[-1]
 
 
 class TestDownloads:
@@ -268,8 +277,10 @@ class TestCommandLine:
         assert result.exit_code == 0
         document = (species / "README.md").read_text()
         assert "## Sample QC" in document
-        for legacy in ("LEGACY", "sample_qc_evidence", "sample_qc_note", "plink.king", "sources.json", "SAMPLE_QC.md"):
+        for legacy in ("LEGACY", "sample_qc_evidence", "sample_qc_note", "plink.king", "sources.json"):
             assert legacy not in document
+        # The rewritten repo-level SAMPLE_QC.md is linked; nothing is read from it.
+        assert "[How sample QC works](../../../SAMPLE_QC.md)" in document
         assert "Reviewed by Tim" in document
 
 

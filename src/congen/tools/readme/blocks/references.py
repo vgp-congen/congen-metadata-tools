@@ -166,18 +166,26 @@ def _coverage(context: Context, counts: dict[str, int]) -> str:
     split between studies counts the samples of its matched parts.
     """
     package = context.package
-    credited_samples = 0
-    credited_projects = 0
-    for project, samples in counts.items():
-        matched = [paper for paper in package.papers_for(project) if paper.status == MATCHED]
-        if not matched:
-            continue
-        credited_projects += 1
-        if any(paper.scope == "project" for paper in matched):
-            credited_samples += samples
-        else:
-            credited_samples += min(samples, sum(paper.n_samples for paper in matched))
-    total = sum(counts.values())
+    credited_projects = sum(
+        1 for project in counts
+        if any(paper.status == MATCHED for paper in package.papers_for(project))
+    )
+
+    def credited(sample: str, project: str) -> bool:
+        return any(
+            paper.scope == "project" or sample in paper.samples
+            for paper in package.papers_for(project)
+            if paper.status == MATCHED
+        )
+
+    # Count samples, not sample-project pairs: one sample can have runs in
+    # two BioProjects (a genome animal resequenced under a second project).
+    by_sample = context.dataset.bioprojects_by_sample(context.species.sheet)
+    total = len(by_sample)
+    credited_samples = sum(
+        1 for sample, projects in by_sample.items()
+        if any(credited(sample, project) for project in projects)
+    )
     if not total:
         return f"Source papers are recorded for {credited_projects} of {len(counts)} BioProjects."
     return (

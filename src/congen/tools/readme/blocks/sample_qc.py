@@ -10,11 +10,12 @@ Two placements:
 - **The Dataset table** carries the counts — how many samples pass QC,
   how many are in the default cohort and the strict subset — and the
   review status.
-- **The banner** carries a line only when it changes whether the data is
-  usable: an empty or small default cohort, a package that does not match
-  the sheet, or a package reviewed against another assembly. Review status
-  and open decisions lead the Sample QC section instead, because they are
-  about the review, not about whether GenomeArk matches the metadata.
+- **The banner** always carries the review status, so a reader cannot
+  miss that a species' sample QC is unreviewed: an unreviewed package makes
+  the callout at least IMPORTANT. It also carries a line when something
+  changes whether the data is usable: an empty or small default cohort, a
+  package that does not match the sheet, or a package reviewed against
+  another assembly.
 
 None of this touches `validation.json`, which answers a different
 question: whether GenomeArk matches what was run.
@@ -62,7 +63,7 @@ def banner(context: Context) -> tuple[str | None, list[str]]:
     if package is None:
         return None, [NOT_AVAILABLE]
 
-    lines: list[tuple[str, str]] = []
+    lines: list[tuple[str, str]] = [review_line(context)]
     selected, passing = len(package.selected), len(package.passing)
     if selected == 0:
         lines.append(
@@ -106,9 +107,20 @@ def banner(context: Context) -> tuple[str | None, list[str]]:
             )
         )
 
-    if not lines:
-        return None, []
     return worst(*(kind for kind, _ in lines)), [text for _, text in lines]
+
+
+def review_line(context: Context) -> tuple[str, str]:
+    """The banner's review-status line. Unreviewed is IMPORTANT; reviewed changes nothing (TIP)."""
+    review = context.package.review
+    if review.accepted:
+        return "TIP", f"**Sample QC** · {review_phrase(context)}. See [Sample QC](#sample-qc)."
+    why = f" ({review.note})" if review.note else ""
+    return (
+        "IMPORTANT",
+        f"**Sample QC** · **Unreviewed: awaiting human review**{why}. The default cohort, exclusions "
+        "and source papers were prepared by AI review agents and may change. See [Sample QC](#sample-qc).",
+    )
 
 
 def dataset_rows(context: Context) -> list[tuple[str, str]]:
