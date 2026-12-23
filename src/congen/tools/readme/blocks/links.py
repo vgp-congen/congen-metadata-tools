@@ -154,25 +154,27 @@ def _sample_lists(context: Context) -> list[str]:
         return ["No sample passes sample QC, so there are no sample lists to fetch."]
     q, u = package.table_columns, package.unrelated_columns
     sid, qc, dna, kind = (f"${q[c]}" for c in ("sample_id", "qc", "dna_quality", "sample_type"))
-    usid, in_set = f"${u['sample_id']}", f"${u['in_set']}"
+    usid, in_set = f"${u['sample_id']}", f"${u[package.cohort_column]}"
     wild = " || ".join(f'{kind} == "{name}"' for name in WILD)
+    meta = package.table_name
+    cohort = package.cohort_table
     lists = [
         (
             "default", package.selected, "the default cohort",
-            f"awk -F'\\t' 'NR > 1 && {in_set} == \"yes\" {{ print {usid} }}' {UNRELATED}",
+            f"awk -F'\\t' 'NR > 1 && {in_set} == \"yes\" {{ print {usid} }}' {cohort}",
         ),
         (
             "strict", package.strict, "the strict subset: default cohort with dna_quality = pass",
             f"awk -F'\\t' 'NR == FNR {{ if (FNR > 1 && {in_set} == \"yes\") keep[{usid}] = 1; next }} "
-            f"FNR > 1 && ({sid} in keep) && {dna} == \"pass\" {{ print {sid} }}' {UNRELATED} {TABLE}",
+            f"FNR > 1 && ({sid} in keep) && {dna} == \"pass\" {{ print {sid} }}' {cohort} {meta}",
         ),
         (
             "pass", package.passing, "every sample that passes QC",
-            f"awk -F'\\t' 'NR > 1 && {qc} == \"pass\" {{ print {sid} }}' {TABLE}",
+            f"awk -F'\\t' 'NR > 1 && {qc} == \"pass\" {{ print {sid} }}' {meta}",
         ),
         (
             "wild", package.wild_passing, "wild or possibly wild samples that pass QC",
-            f"awk -F'\\t' 'NR > 1 && {qc} == \"pass\" && ({wild}) {{ print {sid} }}' {TABLE}",
+            f"awk -F'\\t' 'NR > 1 && {qc} == \"pass\" && ({wild}) {{ print {sid} }}' {meta}",
         ),
     ]
     lists = [entry for entry in lists if entry[1]]
@@ -186,7 +188,16 @@ def _sample_lists(context: Context) -> list[str]:
         f'curl -sLO "$base/{TABLE}"',
         f'curl -sLO "$base/{UNRELATED}"',
     ]
+    if package.merged:
+        from ..disclosures import fill_tags, subset_warning
+        out = [
+            subset_warning(), "",
+            f"**Sample lists** · [Sample metadata (TSV)]({package.table_name})",
+            "", "```bash", f"base={RAW_METADATA}/{species}", f'curl -fsSLO "$base/{package.table_name}"',
+        ]
     for name, members, label, command in lists:
+        if package.merged and name == "strict":
+            command = f"""awk -F'\\t' 'NR > 1 && {in_set} == "yes" && {dna} == "pass" {{ print {sid} }}' {meta}"""
         out += ["", f"# {label} ({plural(len(members), 'sample')})", f"{command} > {name}.txt"]
 
     dataset = context.dataset
@@ -194,7 +205,11 @@ def _sample_lists(context: Context) -> list[str]:
     prefix = dataset.prefix
     name, members, label, _ = lists[0]
     vcf = next((path for path in ("vcfs/filtered.vcf.gz", "vcfs/raw.vcf.gz") if path in objects), None)
-    if vcf:
+    if vcf and package.merged:
+        dest = f"{context.species.slug}.{name}.vcf.gz"
+        out += ["", "set -o pipefail", f"bcftools view -S {name}.txt -Ou {BASE_URL}/{prefix}/{vcf} | {fill_tags(dest)}",
+                f"bcftools index {dest}"]
+    elif vcf:
         out += [
             "",
             f"# the VCF with only the samples in one list; reads the whole "

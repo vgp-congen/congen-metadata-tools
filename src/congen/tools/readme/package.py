@@ -4,7 +4,7 @@ The package is written by the exporter in sample-evidence-v2, where each
 species' samples are reviewed, and copied into congen-metadata under the
 species directory:
 
-    sample_qc.tsv  unrelated.tsv  populations.tsv
+    sample_metadata.tsv  (schema 1 used separate QC, cohort and population tables)
     sample_qc/README.md  decisions.md  papers.md  calls.md  [notes.md]
     sample_qc/decisions.tsv  pairs.tsv  kinship.tsv  figures/  [pca/]
     sample_qc/publication.json  provenance.json
@@ -37,7 +37,8 @@ PUBLICATION = "sample_qc/publication.json"
 PROVENANCE = "sample_qc/provenance.json"
 
 #: The `publication.json` / `provenance.json` schema this reader understands.
-SCHEMA = 1
+SCHEMA = 2
+METADATA = "sample_metadata.tsv"
 
 TABLE = "sample_qc.tsv"
 UNRELATED = "unrelated.tsv"
@@ -55,8 +56,6 @@ KINSHIP = "sample_qc/kinship.tsv"
 #: `pca/`) are required exactly when `provenance.json` says they were
 #: written.
 REQUIRED = (
-    TABLE,
-    UNRELATED,
     SUMMARY,
     DECISIONS,
     PAPERS,
@@ -182,9 +181,9 @@ class Package:
     evidence_commit: str
     #: Every file the package has, relative to the species directory.
     files: frozenset[str]
-    #: Sample IDs in `sample_qc.tsv` order.
+    #: Sample IDs in exported table order.
     sample_ids: tuple[str, ...]
-    #: The four sample lists the README offers downloads for.
+    #: Sample sets derived from the exported decisions.
     passing: tuple[str, ...]
     wild_passing: tuple[str, ...]
     selected: tuple[str, ...]
@@ -196,6 +195,19 @@ class Package:
     reviewed_pairs: int = 0
     #: Optional leading warning from the exported species notes.
     species_warning: str = ""
+    table_name: str = TABLE
+
+    @property
+    def merged(self) -> bool:
+        return self.table_name == METADATA
+
+    @property
+    def cohort_table(self) -> str:
+        return self.table_name if self.merged else UNRELATED
+
+    @property
+    def cohort_column(self) -> str:
+        return "default_cohort" if self.merged else "in_set"
 
     def has(self, path: str) -> bool:
         return path in self.files
@@ -238,24 +250,41 @@ def load_package(species_dir: Path) -> Package | None:
     publication = _json(species_dir / PUBLICATION, problems)
     provenance = _json(species_dir / PROVENANCE, problems) if (species_dir / PROVENANCE).is_file() else {}
     for name, payload in (("publication.json", publication), ("provenance.json", provenance)):
-        if payload and payload.get("schema") != SCHEMA:
-            problems.append(f"{name} has schema {payload.get('schema')!r}; this renderer reads schema {SCHEMA}")
+        if payload and payload.get("schema") not in (1, SCHEMA):
+            problems.append(f"{name} has schema {payload.get('schema')!r}; this renderer reads schemas 1 and {SCHEMA}")
     if problems:
         raise PackageError(species_dir, problems)
 
+    if provenance and publication.get("schema") != provenance.get("schema"):
+        problems.append(f"publication schema {publication.get('schema')} disagrees with provenance schema {provenance.get('schema')}")
+    merged = publication.get("schema")==SCHEMA
+    required = (METADATA,) if merged else (TABLE, UNRELATED)
     if publication.get("species") != species_dir.name:
         problems.append(
             f"publication.json is for {publication.get('species')!r}, not {species_dir.name!r}"
         )
 
     listed = [str(path) for path in provenance.get("files") or []]
-    missing = [path for path in dict.fromkeys([*REQUIRED, *listed]) if not (species_dir / path).is_file()]
+    missing = [path for path in dict.fromkeys([*required, *REQUIRED, *listed]) if not (species_dir / path).is_file()]
     if missing:
         problems.append("missing " + ", ".join(missing))
         raise PackageError(species_dir, problems)
 
-    table, table_columns = _tsv(species_dir / TABLE, TABLE_COLUMNS, problems)
-    unrelated, unrelated_columns = _tsv(species_dir / UNRELATED, UNRELATED_COLUMNS, problems)
+    if merged:
+        columns = (*TABLE_COLUMNS, "label", "population", "default_cohort", "cohort_candidate",
+                   "cohort_reason", "qc_reason", "latitude", "longitude", "location", "location_notes", "notes")
+        table, table_columns = _tsv(species_dir / METADATA, columns, problems)
+        unrelated_columns = table_columns
+        unrelated = table
+        if any(row.get("default_cohort") not in ("yes", "no") for row in table):
+            problems.append("default_cohort must be yes or no")
+        if len({row["sample_id"] for row in table}) != len(table):
+            problems.append("duplicate sample_id in sample_metadata.tsv")
+        if not problems:
+            _check_membership(table, publication, problems)
+    else:
+        table, table_columns = _tsv(species_dir / TABLE, TABLE_COLUMNS, problems)
+        unrelated, unrelated_columns = _tsv(species_dir / UNRELATED, UNRELATED_COLUMNS, problems)
     review = publication.get("review")
     counts = publication.get("counts")
     if not isinstance(review, dict) or not review.get("status"):
@@ -268,7 +297,8 @@ def load_package(species_dir: Path) -> Package | None:
     sample_ids = tuple(row["sample_id"] for row in table)
     passing = tuple(row["sample_id"] for row in table if row["qc"] == "pass")
     wild = tuple(row["sample_id"] for row in table if row["qc"] == "pass" and row["sample_type"] in WILD)
-    in_set = {row["sample_id"] for row in unrelated if row["in_set"] == "yes"}
+    flag = "default_cohort" if merged else "in_set"
+    in_set = {row["sample_id"] for row in unrelated if row[flag] == "yes"}
     quality = {row["sample_id"]: row["dna_quality"] for row in table}
     selected = tuple(sample for sample in sample_ids if sample in in_set)
     strict = tuple(sample for sample in selected if quality[sample] == "pass")
@@ -291,11 +321,12 @@ def load_package(species_dir: Path) -> Package | None:
 
     files = frozenset(
         path.relative_to(species_dir).as_posix()
-        for path in [species_dir / TABLE, species_dir / UNRELATED, species_dir / POPULATIONS]
+        for path in [species_dir / METADATA, species_dir / TABLE, species_dir / UNRELATED, species_dir / POPULATIONS]
         + list((species_dir / "sample_qc").rglob("*"))
         if path.is_file()
     )
     return Package(
+        table_name=METADATA if merged else TABLE,
         species=publication["species"],
         scientific_name=str(publication.get("scientific_name") or ""),
         assembly=str(publication.get("assembly") or ""),
@@ -338,6 +369,30 @@ def load_package(species_dir: Path) -> Package | None:
         reviewed_pairs=_count_rows(species_dir / PAIRS),
         species_warning=_species_warning(species_dir / NOTES) if NOTES in files else "",
     )
+
+
+def _check_membership(table, publication, problems):
+    """Protect against swaps that preserve the overall cohort count."""
+    excluded = {r["sample_id"] for r in publication.get("excluded", [])}
+    if excluded != {row["sample_id"] for row in table if row["default_cohort"] == "no"}:
+        problems.append("default_cohort disagrees with publication exclusions")
+    expected = {row.get("name") or "": row for row in publication.get("populations", [])}
+    if {r["population"] for r in table if r["population"]} - expected.keys():
+        problems.append("unknown population in sample_metadata.tsv")
+    for name, pop in expected.items():
+        members = [r for r in table if r["population"] == name]
+        passing = [r for r in members if r["qc"] == "pass"]
+        selected = [r for r in members if r["default_cohort"] == "yes"]
+        actual = {
+            "assigned": len(members),
+            "pass_qc": len(passing),
+            "selected": len(selected),
+            "wild_pass": sum(r["sample_type"] in WILD for r in passing),
+            "strict": sum(r["dna_quality"] == "pass" for r in selected),
+        }
+        for key, number in actual.items():
+            if pop.get(key) != number:
+                problems.append(f"population {name or 'unassigned'} disagrees on {key}")
 
 
 def _species_warning(path: Path) -> str:

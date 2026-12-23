@@ -24,7 +24,7 @@ question: whether GenomeArk matches what was run.
 from __future__ import annotations
 
 from ..format import sentence_list
-from ..package import NOTES, SUMMARY, TABLE, UNRELATED
+from ..package import NOTES, SUMMARY
 from . import Context
 
 #: A default cohort smaller than this is worth a warning at the top.
@@ -96,7 +96,7 @@ def banner(context: Context) -> tuple[str | None, list[str]]:
         if stray:
             parts.append(f"{plural(stray, 'row')} {'are' if stray != 1 else 'is'} not in the sheet")
         lines.append(
-            ("WARNING", f"**Sample QC** · `{TABLE}` does not match the sheet: {sentence_list(parts)}.")
+            ("WARNING", f"**Sample QC** · `{package.table_name}` does not match the sheet: {sentence_list(parts)}.")
         )
 
     accession = context.dataset.accession
@@ -134,7 +134,7 @@ def dataset_rows(context: Context) -> list[tuple[str, str]]:
     if package.selected:
         cohort += f" · strict subset {len(package.strict)}"
     return [
-        ("Pass sample QC", f"**{len(package.passing)}** of {total} · [`{TABLE}`]({TABLE})"),
-        ("Default cohort", f"{cohort} · [`{UNRELATED}`]({UNRELATED})"),
+        ("Pass sample QC", f"**{len(package.passing)}** of {total} · [`{package.table_name}`]({package.table_name})"),
+        ("Default cohort", f"{cohort} · [`{package.cohort_table}`]({package.cohort_table})"),
         ("Sample QC review", f"{review_phrase(context)} · [summary]({SUMMARY})"),
     ]

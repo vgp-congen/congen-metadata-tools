@@ -4,12 +4,16 @@ import csv
 import json
 import re
 
-from .package import PackageError
+from .package import METADATA, PackageError
 
 
 def rows(source, f):
     with (source.path / f).open(encoding="utf-8") as h:
-        return list(csv.DictReader(h, delimiter="\t", quoting=csv.QUOTE_NONE))
+        return list(
+            csv.DictReader(
+                h, delimiter="\t", quoting=csv.QUOTE_MINIMAL if f == METADATA else csv.QUOTE_NONE
+            )
+        )
 
 
 def record(source, f):
@@ -17,6 +21,8 @@ def record(source, f):
 
 
 def populations(source, qc, has_pop):
+    if qc and "population" in next(iter(qc.values())):
+        return {s: r["population"] or "Unassigned" for s, r in qc.items()}
     pop = {}
     for row in rows(source, "populations.tsv") if has_pop else ():
         for key in row["samples"].split("; "):

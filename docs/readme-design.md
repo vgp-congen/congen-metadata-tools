@@ -530,11 +530,11 @@ The variant-site count is free: `individuals.imiss` carries `N_DATA`, which is
 
 ### Sample QC
 
-#### Species reports from the publication package — 0.8.0
+#### Species reports from the publication package — 0.9.0
 
 Superseding the subsection below. Sample QC is now decided in the species
 review (sample-evidence-v2), whose exporter writes a package into each species
-directory: `sample_qc.tsv`, `unrelated.tsv`, `populations.tsv` and
+directory with `sample_metadata.tsv` and
 `sample_qc/` (summary, decisions, papers, working record, decision log,
 reviewed pairs, measured kinship pairs, figures, `publication.json`,
 `provenance.json`). A species with `sample_qc/publication.json` is rendered
@@ -559,6 +559,21 @@ notes. Keep links and figures below the paragraph. A warning containing
 an inline Markdown link or image gets a pointer to the notes in its place.
 Warnings further down the page stay in the notes. This leaves the GenomeArk
 validation result unchanged.
+
+Schema 2 puts population, label, QC and default membership in one file.
+Read `sample_metadata.tsv` as tab-delimited text with standard CSV quote
+escaping. A blank population is unassigned. The loader checks exclusions,
+cohort membership and per-population totals against `publication.json`.
+The two JSON records must agree on the schema. Schema 1 packages remain
+readable for historical checkouts. The evidence repository continues to
+maintain the three separate working tables.
+
+The report links to population evidence in Markdown. It shows the recorded
+location notes for unmapped cohort members, folding long lists. PCA captions
+belong beside the figure. Further findings use the headings in the notes.
+Data links identify TSV, CSV and JSON formats. Extraction examples update
+AC, AN, AF, NS and F_MISSING with `bcftools +fill-tags` after sample selection.
+They leave the original site quality and depth annotations in place.
 
 The report layout requires a complete, citable validation result, a matching
 assembly and sheet, a QC package, and harvested depth and site counts.

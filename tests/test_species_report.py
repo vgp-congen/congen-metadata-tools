@@ -145,3 +145,87 @@ def test_taxonomy_fetch_is_atomic_and_names_require_exact_match(tmp_path, monkey
     with pytest.raises(ValueError, match="Incomplete"):
         taxonomy.update(tmp_path, fresh=True)
     assert taxonomy.load(tmp_path) == snapshot
+
+
+def merged_package(tmp_path):
+    c = complete(tmp_path, review=ACCEPTED, notes=True)
+    d = c.species.path
+
+    def old(name):
+        with (d / name).open() as f:
+            return list(csv.DictReader(f, delimiter="\t"))
+
+    assignments = {
+        k: r["population"] for r in old("populations.tsv") for k in r["samples"].split("; ")
+    }
+    cohort = {r["sample_id"]: r for r in old("unrelated.tsv")}
+    rows = []
+    for q in old("sample_qc.tsv"):
+        k = q["sample_id"]
+        rows.append(
+            dict(
+                sample_id=k,
+                label=k,
+                population=assignments[k],
+                default_cohort=cohort[k]["in_set"],
+                cohort_candidate=cohort[k]["candidate"],
+                cohort_reason=cohort[k]["reason"],
+            )
+            | q
+        )
+    first = next(r for r in rows if r["default_cohort"] == "yes")
+    first.update(
+        label="Bird1", latitude="", longitude="", location_notes='Only "coastal" was recorded.'
+    )
+    with (d / "sample_metadata.tsv").open("w") as f:
+        w = csv.DictWriter(f, delimiter="\t", fieldnames=list(first))
+        w.writeheader()
+        w.writerows(rows)
+    old_names = {"unrelated.tsv", "sample_qc.tsv", "populations.tsv"}
+    for name in old_names:
+        (d / name).unlink()
+    for file in ("publication.json", "provenance.json"):
+        p = d / "sample_qc" / file
+        doc = json.loads(p.read_text())
+        doc["schema"] = 2
+        if "files" in doc:
+            doc["files"] = sorted((set(doc["files"]) - old_names) | {"sample_metadata.tsv"})
+        p.write_text(json.dumps(doc))
+    (d / "sample_qc/notes.md").write_text("# Finding about one bird\n\nDetail.\n")
+    return replace(c, package=load_package(d))
+
+
+def test_merged_report_and_downloads(tmp_path):
+    c = merged_package(tmp_path)
+    body = render_body(c)
+    assert "[Sample metadata (TSV)](sample_metadata.tsv)" in body
+    assert "[Finding about one bird](sample_qc/notes.md)" in body
+    assert "## Species notes" not in body
+    assert "[Bird1]" in body and 'Only "coastal" was recorded.' in body
+    assert "sample_qc/README.md#populations" in body
+    assert "default_cohort = yes" in body and '$4 == "yes"' in body
+    assert body.index("Recalculate allele frequencies") < body.index("Extract the default cohort")
+    assert "bcftools +fill-tags" in body and "AC,AN,AF,NS,F_MISSING" in body
+    assert "Review history](sample_qc/README.md#evidence-and-history)" in body
+    for old in ("unrelated.tsv", "sample_qc.tsv", "populations.tsv"):
+        assert old not in body
+    c.record.checks_available += 1
+    fallback = render_body(c)
+    assert "sample_metadata.tsv" in fallback and "unrelated.tsv" not in fallback
+
+
+def test_merged_rejects_exchanged_members(tmp_path):
+    c = merged_package(tmp_path)
+    path = c.species.path / "sample_metadata.tsv"
+    with path.open() as f:
+        rows = list(csv.DictReader(f, delimiter="\t"))
+    chosen = next(r for r in rows if r["default_cohort"] == "yes")
+    excluded = next(r for r in rows if r["default_cohort"] == "no")
+    chosen["default_cohort"] = "no"
+    excluded["default_cohort"] = "yes"
+    with path.open("w") as f:
+        w = csv.DictWriter(f, delimiter="\t", fieldnames=list(chosen))
+        w.writeheader()
+        w.writerows(rows)
+    with pytest.raises(PackageError, match="publication exclusions"):
+        load_package(c.species.path)

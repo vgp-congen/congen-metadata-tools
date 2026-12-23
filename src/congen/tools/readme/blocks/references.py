@@ -146,7 +146,9 @@ def _paper_line(paper) -> str:
         if paper.doi:
             text += f" [doi:{paper.doi}]({paper.url or 'https://doi.org/' + paper.doi})"
         elif paper.url:
-            text += f" [link]({paper.url})"
+            suffix = paper.url.split("?")[0].rsplit(".", 1)[-1].lower()
+            label = suffix.upper() if suffix in ("csv", "tsv", "json") else "link"
+            text += f" [{label}]({paper.url})"
     else:
         text = UNRESOLVED.get(paper.status, f"*{paper.status}*")
     if paper.scope != "project":

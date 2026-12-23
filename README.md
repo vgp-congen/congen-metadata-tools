@@ -68,8 +68,7 @@ known to be wrong. See `docs/readme-design.md`.
 ### Sample QC
 
 Sample QC is decided in the species review (sample-evidence-v2), whose exporter
-writes a package into the species directory: `sample_qc.tsv`, `unrelated.tsv`,
-`populations.tsv`, and `sample_qc/` with `README.md`, `decisions.md`,
+writes a package into the species directory: `sample_metadata.tsv` and `sample_qc/` with `README.md`, `decisions.md`,
 `papers.md`, `calls.md`, the decision log, reviewed and measured kinship pairs,
 figures, `publication.json` and `provenance.json`.
 
@@ -195,7 +194,7 @@ Core owns *access* to the data sources; tools own *interpretation*.
 | `overview.png`, `genetic-structure.png` | `readme` | no |
 | `references/taxonomy.json` | `python -m congen.tools.readme.taxonomy` | no |
 | `references/tool_citations.yaml` | nobody | **yes** |
-| `sample_qc.tsv`, `unrelated.tsv`, `populations.tsv`, `sample_qc/` | the sample-evidence-v2 exporter, copied in by hand | no — change the review and re-export |
+| `sample_metadata.tsv`, `sample_qc/` | the sample-evidence-v2 exporter, copied in by hand | no — change the review and re-export |
 
 A push to `congen-metadata` that touches source data rebuilds all of the "no"
 rows automatically; see that repository's `.github/workflows/rebuild.yml`. It

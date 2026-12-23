@@ -6,7 +6,6 @@ skip rasterization. No filesystem changes take place during rendering.
 
 import re
 import statistics
-from collections import Counter
 from io import BytesIO
 from shlex import quote
 
@@ -14,7 +13,7 @@ from congen.core.validation_record import ReportState
 
 from .blocks import references, sample_qc, stats, validation
 from .blocks.stats import COHORT_DEFINITION
-from .disclosures import caution, review
+from .disclosures import caution, fill_tags, location_details, review, subset_warning
 from .empty_cohort import empty_sections
 from .package import PackageError
 from .report_data import (
@@ -22,7 +21,6 @@ from .report_data import (
     location_counts,
     note_clauses,
     populations,
-    position,
     record,
     reference_role,
     rows,
@@ -72,7 +70,7 @@ def _report(c, assets):
     ds = c.dataset
     title = title_for(c, load(source.path.parents[2]))
     data = vars(ds)
-    qc = {r["sample_id"]: r for r in rows(source, "sample_qc.tsv")}
+    qc = {r["sample_id"]: r for r in rows(source, c.package.table_name)}
     if (
         len(data["vcf"]["samples"]) != len(qc)
         or len(qc) != len(c.package.sample_ids)
@@ -80,7 +78,7 @@ def _report(c, assets):
         or set(qc) != set(data["vcf"]["samples"])
     ):
         raise ValueError("Inconsistent sample IDs")
-    has_pop = c.package.has("populations.tsv")
+    has_pop = bool(c.package.populations)
     pop = populations(source, qc, has_pop)
     pcrows = []
     sel = set(c.package.selected)
@@ -133,7 +131,7 @@ def _report(c, assets):
         title,
         f"**Reference assembly**  [{a}](https://www.ncbi.nlm.nih.gov/datasets/genome/{a}/) · **{ds.assembly['assembly_name']}** · {ds.assembly['assembly_level']} level &nbsp; · &nbsp; {state} [GenomeArk validation {result}](VALIDATION.md)",
         f"**{n} {unit}** · **{statistics.median(depths):.1f}×** {depth_label} ({min(depths):.1f}–{max(depths):.1f}×) · **{data['cohort']['n_sites']:,}** sites · {summary}",
-        "[Download data](#getting-the-data) · [Sample metadata](sample_qc.tsv) · [Detailed QC report](sample_qc/README.md) · [Citations](#data-sources-and-citations)",
+        f"[Download data](#getting-the-data) · [Sample metadata (TSV)]({c.package.table_name}) · [Detailed QC report](sample_qc/README.md) · [Citations](#data-sources-and-citations)",
     ]
     if not passed:
         messages = [
@@ -181,8 +179,22 @@ def _report(c, assets):
             if projected:
                 geo += f" The detailed report includes {sample_qc.plural(projected, 'additional projection')}."
             if set(pcs) != sel:
-                geo += " The PCA fit and default cohort differ. [PCA membership](sample_qc/pca/pca_cohort.tsv)"
+                geo += " The PCA fit and default cohort differ. [PCA membership (TSV)](sample_qc/pca/pca_cohort.tsv)"
         out.append(geo)
+        if pcs:
+            cap = next(
+                (
+                    v.get("caption")
+                    for v in c.package.figures
+                    if v["name"] == "pca" and v.get("caption")
+                ),
+                "",
+            )
+            if cap:
+                out.append(cap)
+            out.append(
+                "[Full PCA and interpretation](sample_qc/README.md#population-structure) · [PCA scores (TSV)](sample_qc/pca/pca.tsv)"
+            )
         table = [
             "| Population | Recorded origins | Sequenced | Default cohort | Mapped in cohort |",
             "|---|---|---:|---:|---:|",
@@ -202,36 +214,10 @@ def _report(c, assets):
             )
         table.append(f"| **Total** | | **{n}** | **{len(sel)}** | **{m}** |")
         out.append("\n".join(table))
-        if m < len(sel) and named:
-            missing = Counter(
-                qc[s]["location"] or "Unknown"
-                for s in sorted(sel)
-                if not position(qc[s]) and qc[s]["location"]
-            )
-            out.append(
-                "**Place names without coordinates** · "
-                + " · ".join(f"{k} ({v})" for k, v in sorted(missing.items()))
-                + ". [Location notes](sample_qc.tsv)"
-            )
-        links = []
         if has_pop:
-            links.append("[Population assignments and evidence](populations.tsv)")
-        if pcs:
-            links.append("[PCA scores](sample_qc/pca/pca.tsv)")
-        if links:
-            out.append(" · ".join(links))
-        notes = source.path / "sample_qc/notes.md"
-        cap = next(
-            (v["caption"] for v in c.package.figures if v["name"] == "pca" and v.get("caption")), ""
-        )
-        if c.package.has("sample_qc/notes.md"):
-            out.append("## Species notes")
-        if cap and pcs:
-            out.append(
-                cap + " [Full PCA and interpretation](sample_qc/README.md#population-structure)"
-            )
-        if c.package.has("sample_qc/notes.md"):
-            out.append(notes_links(notes.read_text()))
+            out.append("[How populations were assigned](sample_qc/README.md#populations)")
+        if named or u:
+            out.append(location_details(qc, sel))
         out.append("## Sample quality and selection")
         strict = (
             "The strict DNA filter retains the same samples."
@@ -271,18 +257,17 @@ def _report(c, assets):
             out.append(
                 "**Excluded by design** · "
                 + " · ".join(roles)
-                + ". The default cohort always omits the reference individual and its identified parents. Their individual QC results remain in the [sample table](sample_qc.tsv)."
+                + f". The default cohort always omits the reference individual and its identified parents. See [individual results (TSV)]({c.package.table_name})."
             )
         out.append(caution())
         links = ["[Individual QC results and plots](sample_qc/README.md)"]
         if c.package.has("sample_qc/kinship.tsv"):
-            links.append("[Kinship estimates](sample_qc/kinship.tsv)")
+            links.append("[Kinship estimates (TSV)](sample_qc/kinship.tsv)")
         links.append("[How QC works](../../../SAMPLE_QC.md)")
         out.append(" · ".join(links))
-    if not sel and c.package.has("sample_qc/notes.md"):
+    if c.package.has("sample_qc/notes.md"):
         out.extend(
             [
-                "## Species notes",
                 notes_links((source.path / "sample_qc/notes.md").read_text("utf-8")),
             ]
         )
@@ -308,7 +293,7 @@ def _report(c, assets):
         cite_text = f"<details>\n<summary><strong>Studies and source matches for {len(counts)} BioProjects</strong></summary>\n\n{cite_text}\n\n</details>"
     out.append(cite_text)
     out.append(
-        "[Study matches and evidence](sample_qc/papers.md) · [Sequencing runs](sample_sheet.csv)"
+        "[Study matches and evidence](sample_qc/papers.md) · [Sequencing runs (CSV)](sample_sheet.csv)"
     )
     out.append(references._pipeline(c))
     out.append("## Technical details and validation")
@@ -328,7 +313,9 @@ def _report(c, assets):
         else ""
     )
     pair_info = (
-        " · [Pair reviews](sample_qc/pairs.tsv)" if c.package.kinship.get("measured_pairs") else ""
+        " · [Pair reviews (TSV)](sample_qc/pairs.tsv)"
+        if c.package.kinship.get("measured_pairs")
+        else ""
     )
     out.append(f"""<details>
 <summary>Assembly, pipeline and review records</summary>
@@ -375,12 +362,12 @@ def download(data, c, all_pools):
         if idx and path + idx in objects:
             link += f" · [Index]({base}/{path}{idx})"
         table.append(f"| {link} | {size(path)} | {desc} |")
-    metadata = ["[Sample metadata and QC](sample_qc.tsv)"]
-    if c.package.selected:
-        metadata.append("[Cohort](unrelated.tsv)")
-    if c.package.has("populations.tsv"):
-        metadata.append("[Populations](populations.tsv)")
-    table.append("| " + " · ".join(metadata) + " | TSV | Locations, QC and selection |")
+    metadata = [f"[Sample metadata (TSV)]({c.package.table_name})"]
+    if c.package.selected and not c.package.merged:
+        metadata.append("[Cohort (TSV)](unrelated.tsv)")
+    table.append(
+        "| " + " · ".join(metadata) + " | TSV | Population, location, QC and cohort selection |"
+    )
     selected = sorted(
         s
         for s in (ids or c.package.sample_ids)
@@ -391,51 +378,54 @@ def download(data, c, all_pools):
         for name, path in [
             ("Coverage mask", "callable_sites/coverage.bed"),
             ("Mappability mask", "callable_sites/mappability.bed"),
-            ("Pipeline QC", "qc/qc_report.tsv"),
+            ("Pipeline QC (TSV)", "qc/qc_report.tsv"),
         ]
         if path in objects
     ]
-    extra.append("[File inventory](dataset.json)")
+    extra.append("[File inventory (JSON)](dataset.json)")
     slug = c.species.slug
     bams = sum(x["size"] for k, x in objects.items() if k.startswith("bams/"))
     if c.package.selected:
         idx = c.package.unrelated_columns
         selection = "default cohort"
-        source_table = "unrelated.tsv"
+        source_table = c.package.cohort_table
         short = "default"
-        selector, match = "in_set", "yes"
-        intro = f"The VCFs contain **all {len(c.package.sample_ids)} samples**. The [cohort table](unrelated.tsv) identifies the {n} default samples by `sample_id`."
+        selector, match = c.package.cohort_column, "yes"
+        intro = f"The VCFs contain **all {len(c.package.sample_ids)} samples**. Select `{selector} = yes` in the [sample table (TSV)]({source_table}) to get the **{n} default samples**. The `sample_id` column matches the VCF."
     elif n:
         idx = c.package.table_columns
         selection = "samples passing QC"
-        source_table = "sample_qc.tsv"
+        source_table = c.package.table_name
         short = "pass"
         selector, match = "qc", "pass"
-        intro = f"The VCFs contain **all {len(c.package.sample_ids)} samples**. Select `qc = pass` in [sample_qc.tsv](sample_qc.tsv) to obtain the {n} passing samples. This selection can include relatives and individuals with ancestry flags."
+        intro = f"The VCFs contain **all {len(c.package.sample_ids)} samples**. Select `qc = pass` in the [sample table (TSV)]({source_table}) to obtain the {n} passing samples. This selection can include relatives and individuals with ancestry flags."
     elif all_pools:
         intro = (
             "The VCFs contain pooled samples called with ploidy "
             + str(data["vcf"]["ploidy"])
-            + ". Use the [sequencing runs](sample_sheet.csv) or the alignments below for analyses that require read counts."
+            + ". Use the [sequencing runs (CSV)](sample_sheet.csv) or the alignments below for analyses that require read counts."
         )
     else:
         intro = "No individual sample passed QC. Review the sample table before using these files."
     if "vcfs/filtered.vcf.gz" not in objects:
         intro += " The file inventory lists no filtered whole-genome VCF."
-    sections = ["## Getting the data", intro, "\n".join(table)]
+    sections = ["## Getting the data", intro]
+    if not all_pools:
+        sections.append(subset_warning())
+    sections.append("\n".join(table))
     if n:
         heading = f"List the {selection}"
         description = f"Run from this species directory with `{source_table}` available locally."
-        command = f"""awk -F '\\t' 'NR > 1 && ${idx[selector]} == "{match}" {{print ${idx['sample_id']}}}' {source_table} > {short}.txt
+        command = f"""awk -F '\\t' 'NR > 1 && ${idx[selector]} == "{match}" {{print ${idx["sample_id"]}}}' {source_table} > {short}.txt
 wc -l {short}.txt   # expected {n}"""
         if "vcfs/filtered.vcf.gz" in objects:
             heading = f"Extract the {selection} across the whole genome with bcftools"
             description += f" This reads the entire **{size('vcfs/filtered.vcf.gz')}** filtered VCF and keeps every chromosome."
             command += f"""
 
+set -o pipefail
 base={base}
-bcftools view -S {short}.txt -Oz -o {slug}.{short}.vcf.gz \\
-  "$base/vcfs/filtered.vcf.gz"
+bcftools view -S {short}.txt -Ou "$base/vcfs/filtered.vcf.gz" | {fill_tags(f"{slug}.{short}.vcf.gz")}
 bcftools index {slug}.{short}.vcf.gz"""
         sections.append(f"""<details>
 <summary><strong>{heading}</strong></summary>
@@ -481,8 +471,17 @@ def title_for(c, snapshot):
 
 
 def notes_links(notes):
+    """Display actual titles. Multiple notes can share a single Markdown file."""
+    headings = re.findall(r"^## (.+)$", notes, re.MULTILINE)
+    if not headings:
+        title = re.search(r"^# (.+)$", notes, re.MULTILINE)
+        return (
+            "**Additional findings** · ["
+            + (title[1] if title else "Additional findings")
+            + "](sample_qc/notes.md)"
+        )
     links = []
-    for heading in re.findall(r"^## (.+)$", notes, re.MULTILINE):
+    for heading in headings:
         anchor = re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-")
         links.append(f"- [{heading}](sample_qc/notes.md#{anchor})")
-    return "\n".join(links) or "[Read the species notes](sample_qc/notes.md)"
+    return "**Additional findings**\n\n" + "\n".join(links)

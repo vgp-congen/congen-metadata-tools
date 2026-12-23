@@ -4,7 +4,7 @@ from collections import Counter
 
 from .blocks.sample_qc import plural
 from .blocks.stats import COHORT_DEFINITION
-from .disclosures import caution, review
+from .disclosures import caution, location_details, review
 from .report_data import cell, position
 
 
@@ -80,13 +80,15 @@ def empty_sections(c, qc, pop, pcs, axes, chart, pooled, pcrows):
                 s
                 for s in (
                     info.get("note", ""),
-                    "[PCA scores](sample_qc/pca/pca.tsv) · [Sample roles](sample_qc/pca/pca_cohort.tsv)",
+                    "[PCA scores (TSV)](sample_qc/pca/pca.tsv) · [Sample roles (TSV)](sample_qc/pca/pca_cohort.tsv)",
                 )
                 if s
             )
         )
         if info.get("caption"):
             out.append(info["caption"])
+    if len(mapped) < len(qc):
+        out.append(location_details(qc, set(qc)))
     if not mapped:
         count = sum(bool(r["location_notes"]) for r in qc.values())
         names = sum(bool(r["location"]) for r in qc.values())
@@ -94,7 +96,7 @@ def empty_sections(c, qc, pop, pcs, axes, chart, pooled, pcrows):
         if names:
             geo += f" {plural(names, 'sample')} {'has' if names == 1 else 'have'} a recorded place name."
         if count:
-            geo += f" The [sample table](sample_qc.tsv) includes location notes for {plural(count, 'sample')}."
+            geo += f" The sample table includes location notes for {plural(count, 'sample')}."
         out.append(geo)
     if all_pools:
         summary = ["| Population | Recorded localities | Pools |", "|---|---|---:|"]
@@ -112,17 +114,15 @@ def empty_sections(c, qc, pop, pcs, axes, chart, pooled, pcrows):
             out.append(
                 "[Original sampling map and interpretation](sample_qc/README.md#sampling-locations)"
             )
-    elif c.package.has("populations.tsv"):
+    elif c.package.populations:
         summary = ["| Population | Sequenced | Pass QC |", "|---|---:|---:|"]
         for name in sorted(set(pop.values()), key=lambda name: (name == "Unassigned", name)):
             members = {s for s in qc if pop[s] == name}
             summary.append(f"| {cell(name)} | {len(members)} | {len(members & passed)} |")
         summary.append(f"| **Total** | **{n}** | **{k}** |")
         out.append("\n".join(summary))
-    if c.package.has("populations.tsv"):
-        out.append(
-            "[Population assignments and evidence](populations.tsv) · [Sampling and provenance notes](sample_qc.tsv)"
-        )
+    if c.package.populations:
+        out.append("[How populations were assigned](sample_qc/README.md#populations)")
     out.append("## Sample quality and selection")
     if all_pools:
         origin = " from wild animals" if set(types) == {"wild"} else ""
@@ -168,7 +168,7 @@ def empty_sections(c, qc, pop, pcs, axes, chart, pooled, pcrows):
         "[Review decisions](sample_qc/decisions.md)",
     ]
     if c.package.kinship.get("measured_pairs"):
-        links.append("[Kinship estimates](sample_qc/kinship.tsv)")
+        links.append("[Kinship estimates (TSV)](sample_qc/kinship.tsv)")
     links.append("[How QC works](../../../SAMPLE_QC.md)")
     out.append(" · ".join(links))
     return out
