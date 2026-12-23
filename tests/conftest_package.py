@@ -207,3 +207,13 @@ def _paper(bioproject, anchor, samples, source, citation, doi, *, scope="project
 
 def _tsv(path: Path, header: list[str], rows: list[list[str]]) -> None:
     path.write_text("\t".join(header) + "\n" + "".join("\t".join(row) + "\n" for row in rows))
+
+
+def sra_mapping() -> dict:
+    """Every sheet sample mapped to its BioProject through SRA, as a harvest records it."""
+    rows = [line.split(",") for line in SHEET.read_text().splitlines()[1:] if line.strip()]
+    return {
+        run: [{"run": run, "biosample": sample,
+               "bioproject": "PRJNA715201" if sample == "SAMN18355762" else "PRJNA1089471"}]
+        for sample, _, run in rows
+    }

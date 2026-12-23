@@ -46,7 +46,7 @@ These calls were produced by the VGP Conservation Genomics project and published
 - **[PRJNA1089471](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA1089471)** · 0 samples
 - **[PRJNA715201](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA715201)** · 0 samples
 
-Which studies generated these reads is recorded when the species' sample review is published.
+No source papers are published for this species yet.
 
 Variants were called with snpArcher and GATK against a Vertebrate Genomes Project assembly. Citations for the pipeline and the reference assembly are not recorded yet (`references/tool_citations.yaml`).
 

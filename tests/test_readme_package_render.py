@@ -17,7 +17,7 @@ from congen.tools.readme.blocks import stats as stats_block
 from congen.tools.readme.blocks import validation as validation_block
 from congen.tools.readme.render import render_body
 
-from tests.conftest_package import ACCEPTED, OPEN, write_package
+from tests.conftest_package import ACCEPTED, OPEN, sra_mapping, write_package
 from tests.conftest_readme import context, dataset
 from tests.test_readme_render import assert_golden, golden_dir  # noqa: F401
 
@@ -28,17 +28,17 @@ def text(rendered) -> str:
 
 @pytest.fixture
 def accepted(tmp_path):
-    return context(package=write_package(tmp_path / "podarcis-raffonei", review=ACCEPTED))
+    return context(package=write_package(tmp_path / "podarcis-raffonei", review=ACCEPTED), data=dataset(sra=sra_mapping()))
 
 
 @pytest.fixture
 def unreviewed(tmp_path):
-    return context(package=write_package(tmp_path / "podarcis-raffonei", open_decisions=OPEN))
+    return context(package=write_package(tmp_path / "podarcis-raffonei", open_decisions=OPEN), data=dataset(sra=sra_mapping()))
 
 
 @pytest.fixture
 def empty(tmp_path):
-    return context(package=write_package(tmp_path / "podarcis-raffonei", empty_cohort=True))
+    return context(package=write_package(tmp_path / "podarcis-raffonei", empty_cohort=True), data=dataset(sra=sra_mapping()))
 
 
 class TestGolden:
@@ -271,3 +271,89 @@ class TestCommandLine:
         for legacy in ("LEGACY", "sample_qc_evidence", "sample_qc_note", "plink.king", "sources.json", "SAMPLE_QC.md"):
             assert legacy not in document
         assert "Reviewed by Tim" in document
+
+
+class TestReferences:
+    """The validated BioProjects, joined to the review's paper matches."""
+
+    def _context(self, directory, *, sra=True, declared=None, **kw):
+        ctx = context(package=write_package(directory, **kw), data=dataset(sra=sra_mapping() if sra else {}))
+        if declared is not None:
+            ctx.species.readme.bioprojects[:] = declared
+        return ctx
+
+    def render(self, ctx):
+        from congen.tools.readme.blocks import references
+
+        return "\n".join(references.render(ctx).lines)
+
+    def test_each_project_credits_its_paper(self, tmp_path):
+        block = self.render(self._context(tmp_path / "podarcis-raffonei", review=ACCEPTED))
+        assert "- **[PRJNA1089471](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA1089471)** · 20 samples · PRJNA1089471 title" in block
+        assert (
+            "  - Gabrielli M et al. (2026) The relationship between genomic variation and genetic load. Heredity "
+            "[doi:10.1038/s41437-026-00835-8](https://doi.org/10.1038/s41437-026-00835-8) · "
+            "[evidence](sample_qc/papers.md#prjna1089471)" in block
+        )
+        assert "Source papers are recorded for 21 of 21 samples (2 of 2 BioProjects)." in block
+        assert "await human review" not in block
+
+    def test_unreviewed_matches_say_they_await_review(self, tmp_path):
+        block = self.render(self._context(tmp_path / "podarcis-raffonei"))
+        assert "**These matches await human review.**" in block
+
+    def test_a_split_bioproject_credits_both_studies_with_their_counts(self, tmp_path):
+        block = self.render(self._context(tmp_path / "podarcis-raffonei", split_scope=True))
+        assert "Early S et al. (2021) A first look. Mol Ecol" in block
+        assert "· 2 samples of this BioProject (matched by sample) · [evidence](sample_qc/papers.md#prjna1089471-1)" in block
+        assert "· 18 samples of this BioProject (matched by sample) · [evidence](sample_qc/papers.md#prjna1089471-2)" in block
+        assert "Source papers are recorded for 21 of 21 samples" in block
+
+    def test_unpublished_none_found_and_not_reviewed_read_differently(self, tmp_path):
+        import json
+
+        directory = tmp_path / "podarcis-raffonei"
+        ctx = self._context(directory, unpublished=True)
+        block = self.render(ctx)
+        assert "*unpublished: the BioProject describes the data as unpublished, and no paper was found*" in block
+        assert "Source papers are recorded for 20 of 21 samples (1 of 2 BioProjects)." in block
+
+        path = directory / "sample_qc" / "publication.json"
+        payload = json.loads(path.read_text())
+        payload["papers"][-1]["status"] = "none found"
+        path.write_text(json.dumps(payload))
+        assert "*no publication found*" in self.render(self._context_from(directory))
+        payload["papers"][-1]["status"] = "not reviewed"
+        path.write_text(json.dumps(payload))
+        assert "*source not yet reviewed*" in self.render(self._context_from(directory))
+
+    def _context_from(self, directory):
+        return context(package=directory, data=dataset(sra=sra_mapping()))
+
+    def test_a_paper_match_cannot_add_a_project(self, tmp_path):
+        """Only the validated list decides which BioProjects appear."""
+        from congen.tools.readme.blocks import references
+
+        ctx = self._context(tmp_path / "podarcis-raffonei", sra=False, declared=["PRJNA1089471"])
+        block = self.render(ctx)
+        assert "PRJNA715201" not in block
+        assert "Extensive introgression" not in block
+        assert references.unlisted(ctx) == ["PRJNA715201"]
+
+    def test_a_validated_project_the_review_missed_says_so(self, tmp_path):
+        ctx = self._context(tmp_path / "podarcis-raffonei", sra=False, declared=["PRJNA1089471", "PRJNA999"])
+        block = self.render(ctx)
+        assert "[PRJNA999]" in block
+        assert "*not covered by the species review*" in block
+
+    def test_gate_b_still_withholds_everything(self, tmp_path):
+        from tests.conftest_readme import validation
+
+        directory = write_package(tmp_path / "podarcis-raffonei", review=ACCEPTED)
+        ctx = context(
+            package=directory,
+            record=validation(findings=[{"id": "E002", "severity": "warn", "message": "x"}]),
+        )
+        block = self.render(ctx)
+        assert "cannot yet be cited" in block
+        assert "PRJ" not in block and "doi" not in block

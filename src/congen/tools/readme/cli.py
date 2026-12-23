@@ -311,6 +311,18 @@ def _render(
     for key, _ in broken:
         click.echo(f"{key:44} {'package':10} {'error':8} not rendered")
 
+    from .blocks.references import unlisted
+
+    noted = [(key, unlisted(context)) for key, context, _ in rows if context.verdict.cited]
+    noted = [(key, projects) for key, projects in noted if projects]
+    if noted:
+        click.echo("")
+        for key, projects in noted:
+            click.echo(
+                f"note  {key}: the species review credits {', '.join(projects)}, not among "
+                "the validated BioProjects; not shown"
+            )
+
     changed = [key for key, _, did in rows if did]
     full = sum(1 for _, c, _ in rows if c.verdict.is_full)
     cited = sum(1 for _, c, _ in rows if c.verdict.is_full and c.verdict.cited)
