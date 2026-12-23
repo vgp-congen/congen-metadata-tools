@@ -83,7 +83,7 @@ class TestReviewStatus:
         ctx = context(package=write_package(tmp_path / "podarcis-raffonei", review=review))
         section = text(stats_block.render(ctx))
         assert "Unreviewed: awaiting human review" in section
-        assert "Accepted earlier, but changed since acceptance by Tim on 2026-12-22" in section
+        assert "sign-off no longer covers these tables (changed since acceptance by Tim on 2026-12-22)" in section
 
     def test_the_dataset_rows(self, accepted, unreviewed):
         rows = dict(sample_qc_block.dataset_rows(accepted))
