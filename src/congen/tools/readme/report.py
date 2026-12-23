@@ -57,6 +57,31 @@ def render_report(c, assets=None):
         raise PackageError(c.species.path, [f"Cannot build report: {error}"]) from error
 
 
+def _depth_summary(c, all_pools):
+    """Use the same individuals as the download example. Pools have their own unit."""
+    ids = c.package.selected or c.package.passing
+    if all_pools:
+        ids = c.package.sample_ids
+        label, scope = "pool depth", sample_qc.plural(len(ids), "pool")
+    elif c.package.selected:
+        label = "cohort depth"
+        scope = f"{sample_qc.plural(len(ids), 'sample')} in the default cohort"
+    elif ids:
+        label = "depth among samples passing QC"
+        scope = f"{sample_qc.plural(len(ids), 'sample')} passing individual QC"
+    else:
+        return "", "No individuals pass QC"
+
+    depths = [c.dataset.samples[sid][stats.DEPTH_METRIC] for sid in ids]
+    if len(depths) == 1:
+        return f" · **{depths[0]:.1f}×** {label}", f"Mean mapped read depth for {scope}"
+    headline = (
+        f" · **{statistics.median(depths):.1f}×** median {label}"
+        f" ({min(depths):.1f}–{max(depths):.1f}×)"
+    )
+    return headline, f"Median and range of mean mapped read depth across {scope}"
+
+
 def _report(c, assets):
     def chart(filename, kind, *args, **kwargs):
         if assets is not None:
@@ -107,7 +132,6 @@ def _report(c, assets):
             pcs = {r["sample_id"]: r for r in pcrows if r["fit"] == "yes"}
             projected = sum(r["fit"] == "no" for r in pcrows)
     a = ds.accession
-    depths = [v.get("mean_depth") for v in data["samples"].values()]
     n = len(qc)
     unit = (
         "pools"
@@ -116,7 +140,7 @@ def _report(c, assets):
         if all(r["sample_type"] == "wild" for r in qc.values())
         else "samples"
     )
-    depth_label = "median pool depth" if all_pools else "median depth"
+    depth, depth_detail = _depth_summary(c, all_pools)
     summary = (
         f"**{len(sel)}** in the default cohort"
         if sel
@@ -130,7 +154,7 @@ def _report(c, assets):
     out = [
         title,
         f"**Reference assembly**  [{a}](https://www.ncbi.nlm.nih.gov/datasets/genome/{a}/) · **{ds.assembly['assembly_name']}** · {ds.assembly['assembly_level']} level &nbsp; · &nbsp; {state} [GenomeArk validation {result}](VALIDATION.md)",
-        f"**{n} {unit}** · **{statistics.median(depths):.1f}×** {depth_label} ({min(depths):.1f}–{max(depths):.1f}×) · **{data['cohort']['n_sites']:,}** sites · {summary}",
+        f"**{n} {unit}** · {summary}{depth}",
         f"[Download data](#getting-the-data) · [Sample metadata (TSV)]({c.package.table_name}) · [Detailed QC report](sample_qc/README.md) · [Citations](#data-sources-and-citations)",
     ]
     if not passed:
@@ -326,7 +350,7 @@ def _report(c, assets):
 | Reference | {ds.assembly["assembly_name"]} · `{a}`{paired} |
 | Pipeline | snpArcher · {" · ".join(f"{k.upper()} {v['tool_versions'].get(k, '')}" for k in v["callers"])} · ploidy {v["ploidy"]} · heterozygosity prior {v["het_prior"]} |
 | Dataset | {len(source.sheet.rows)} sheet rows · {n} samples · {v["n_contigs"]} contigs |
-| Depth | Median and range across all {n} samples of per-sample mean mapped read depth |
+| Depth | {depth_detail} |
 | Evidence | [Decisions](sample_qc/decisions.md){pair_info} · [Working record](sample_qc/calls.md) · [Dataset description](README.txt) |
 
 </details>""")

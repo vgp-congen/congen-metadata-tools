@@ -73,15 +73,46 @@ def test_notes_visible_and_failed_or_partial_never_green(tmp_path):
     assert not eligible(c)
 
 
+def test_depth_uses_default_cohort_only(tmp_path):
+    c = complete(tmp_path)
+    for sid, values in c.dataset.samples.items():
+        values["mean_depth"] = 900 if sid in c.package.passing else 0.4
+    for depth, sid in enumerate(c.package.selected, 1):
+        c.dataset.samples[sid]["mean_depth"] = depth
+    text = render_body(c)
+    assert "**16** in the default cohort · **8.5×** median cohort depth (1.0–16.0×)" in text
+    assert "mean mapped read depth across 16 samples in the default cohort" in text
+    assert f"{c.dataset.cohort['n_sites']:,}" not in text
+
+
 def test_no_default_uses_passing_ids_only(tmp_path):
     c = complete(tmp_path, empty_cohort=True)
+    for sid, values in c.dataset.samples.items():
+        values["mean_depth"] = 0.4
+    for depth, sid in enumerate(c.package.passing, 1):
+        c.dataset.samples[sid]["mean_depth"] = depth
     text = render_body(c)
+    assert "**10.0×** median depth among samples passing QC (1.0–19.0×)" in text
+    assert "mean mapped read depth across 19 samples passing individual QC" in text
     assert "No default wild cohort" in text and "awaiting human review" in text
     assert "awk -F" in text and "pass.txt" in text and "default.txt" not in text
     assert "can include relatives" in text
     c.dataset.objects.pop("vcfs/filtered.vcf.gz")
     text = render_body(c)
     assert "awk -F" in text and "pass.txt" in text and "bcftools view" not in text
+
+
+def test_depth_with_one_or_no_passing_individuals(tmp_path):
+    c = complete(tmp_path, empty_cohort=True)
+    sid = c.package.passing[0]
+    c.dataset.samples[sid]["mean_depth"] = 7.5
+    c = replace(c, package=replace(c.package, passing=(sid,)))
+    text = render_body(c)
+    assert "**7.5×** depth among samples passing QC" in text
+    assert "7.5–7.5" not in text
+    c = replace(c, package=replace(c.package, passing=()))
+    text = render_body(c)
+    assert "No individuals pass QC" in text and "median depth" not in text
 
 
 def test_pools_have_no_individual_commands(tmp_path):
@@ -96,6 +127,7 @@ def test_pools_have_no_individual_commands(tmp_path):
     c = replace(c, package=replace(c.package, passing=()))
     text = render_body(c)
     assert "median pool depth" in text and "Pools by population" in text
+    assert "mean mapped read depth across 21 pools" in text
     assert "quality of the pooled reads" in text and "wild animals" not in text
     assert "bcftools" not in text and "pass.txt" not in text and "awk -F" not in text
 

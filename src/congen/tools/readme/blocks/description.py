@@ -1,8 +1,7 @@
 """The description block — what is this dataset?
 
-Five rows, because a ten-row table buried the five that vary. Everything
-else is either suppressed (when it agrees with expectation) or collapsed
-into a `<details>`. A species with a sample QC package adds three more:
+The core rows cover clade, reference, caller and samples. A species
+with a sample QC package adds three more:
 how many samples pass QC, the default cohort, and the review status.
 
 Recorded provenance beats declared provenance throughout: the config
@@ -13,7 +12,7 @@ from __future__ import annotations
 
 from congen.core.metadata.vgp import ListSource, VgpEntry
 
-from ..format import details, table, thousands
+from ..format import details, table
 from . import Context, Rendered
 from .sample_qc import dataset_rows
 
@@ -39,7 +38,6 @@ def render(context: Context) -> Rendered:
         ("Variant caller", _caller(vcf)),
         ("Samples", describe_samples(sheet)),
         *dataset_rows(context),
-        ("Variant sites", _sites(dataset)),
     ]
     rows += _deviations(context, dataset, vcf)
 
@@ -73,11 +71,6 @@ def _caller(vcf: dict) -> str:
     return ", ".join(f"{name} {versions.get(name, '?')}" for name in callers)
 
 
-def _sites(dataset) -> str:
-    sites = (dataset.cohort or {}).get("n_sites")
-    return thousands(int(sites)) if sites else "—"
-
-
 def describe_samples(sheet) -> str:
     counts: dict[str, int] = {}
     for row in sheet.rows:
@@ -102,7 +95,7 @@ def _deviations(context: Context, dataset, vcf: dict) -> list[tuple[str, str]]:
 
     When these agree they are noise; when they disagree they are the most
     important thing on the page. Suppressing the agreeing case is what
-    keeps the table at five rows for a typical species while making an
+    keeps the table short for a typical species while making an
     odd one loud.
     """
     out = []

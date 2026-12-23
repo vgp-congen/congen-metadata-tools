@@ -23,7 +23,6 @@ Population-genomic variant calls for 21 *Podarcis raffonei* samples ([NCBI taxon
 | Reference assembly | [`GCA_027172205.1`](https://www.ncbi.nlm.nih.gov/datasets/genome/GCA_027172205.1/) — rPodRaf1.hap1, Chromosome |
 | Variant caller | gatk 4.6.2.0 |
 | Samples | 21, all from SRA runs |
-| Variant sites | 9,439,207 |
 
 <details>
 <summary>Assembly and pipeline detail</summary>

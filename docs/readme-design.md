@@ -513,7 +513,6 @@ the only thing in the file that would not be self-contained.
 | caller version, ploidy, het prior | **the VCF header**, not the config |
 | sample count, unique count, input-type breakdown, run count, `library_id` | the sheet |
 | BAM count, VCF sample count | `dataset.json` |
-| variant sites | `individuals.imiss` `N_DATA` |
 | contig count | VCF `@contig` lines via `remote/headers.py` |
 
 **Prefer recorded provenance over declared.** Tier 4 already reads the caller
@@ -525,12 +524,13 @@ config only when the header is unavailable, and label it *declared* rather than
 a GCF where the data sits under the GCA; `sturnus-vulgaris` declares a different,
 older, scaffold-level assembly entirely.
 
-The variant-site count is free: `individuals.imiss` carries `N_DATA`, which is
-31,253,369 for *Apteryx mantelli*.
+Keep the variant-site count from `individuals.imiss` in `dataset.json`.
+Omit it from the README because the raw total lacks a callable genome
+size denominator and depends on the samples used for joint calling.
 
 ### Sample QC
 
-#### Species reports from the publication package — 0.9.0
+#### Species reports from the publication package — 0.9.1
 
 Superseding the subsection below. Sample QC is now decided in the species
 review (sample-evidence-v2), whose exporter writes a package into each species
@@ -582,6 +582,11 @@ existing gates still control incomplete, failed, stale and citation-blocked
 records. Species without QC packages retain the baseline document.
 
 - Put the reference assembly, validation link, depth range and cohort size first.
+  The sample total describes the full dataset. Compute median and range
+  from per-sample mean mapped depth for the default cohort. If it is empty,
+  use individuals passing QC and label the change. Give a single depth for
+  one individual and omit the headline depth if no individual passes.
+  Pool-only reports summarize the pools separately.
   Repeat only an explicit leading warning from the species notes. Keep the
   remaining notes linked with the population and QC evidence.
 - Use the default cohort for the map and the actual fitted samples for the

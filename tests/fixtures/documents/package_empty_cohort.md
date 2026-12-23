@@ -24,7 +24,6 @@ Population-genomic variant calls for 21 *Podarcis raffonei* samples ([NCBI taxon
 | Pass sample QC | **19** of 21 · [`sample_qc.tsv`](sample_qc.tsv) |
 | Default cohort | **0** of 21 · [`unrelated.tsv`](unrelated.tsv) |
 | Sample QC review | **Unreviewed** · awaiting human review · [summary](sample_qc/README.md) |
-| Variant sites | 9,439,207 |
 
 <details>
 <summary>Assembly and pipeline detail</summary>
