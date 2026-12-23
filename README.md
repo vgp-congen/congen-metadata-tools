@@ -65,6 +65,25 @@ dataset to describe; otherwise it is truncated to a heading and a verdict. Its
 References block is withheld separately, when the BioProject list is missing or
 known to be wrong. See `docs/readme-design.md`.
 
+### Sample QC
+
+Sample QC is decided in the species review (sample-evidence-v2), whose exporter
+writes a package into the species directory: `sample_qc.tsv`, `unrelated.tsv`,
+`populations.tsv`, and `sample_qc/` with `README.md`, `decisions.md`,
+`papers.md`, `calls.md`, the decision log, reviewed and measured kinship pairs,
+figures, `publication.json` and `provenance.json`.
+
+`congen readme` renders a species' sample QC from that package alone: review
+status, counts, populations, why samples are outside the default cohort, open
+decisions, the DNA quality caution, links to the package's pages, the source
+papers in References, and download commands for the default cohort, strict
+subset, all passing and wild passing samples. A species without
+`sample_qc/publication.json` shows one line: sample QC is not available yet.
+
+A package that is incomplete or inconsistent is an error, not a fallback: that
+species' `README.md` is left as it was, the others are rendered, and the command
+exits 1 with every problem listed.
+
 ### The VGP lists
 
 ```bash
@@ -170,6 +189,7 @@ Core owns *access* to the data sources; tools own *interpretation*.
 | `dataset.json` | `readme --refresh` | no |
 | `README.md` | `readme` | only below the `congen:end` marker |
 | `references/tool_citations.yaml` | nobody | **yes** |
+| `sample_qc.tsv`, `unrelated.tsv`, `populations.tsv`, `sample_qc/` | the sample-evidence-v2 exporter, copied in by hand | no — change the review and re-export |
 
 A push to `congen-metadata` that touches source data rebuilds all of the "no"
 rows automatically; see that repository's `.github/workflows/rebuild.yml`. It
