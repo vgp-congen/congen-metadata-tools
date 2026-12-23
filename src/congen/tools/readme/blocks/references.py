@@ -1,13 +1,14 @@
-"""The references block — how do I cite this, and whom do I credit?
+"""The references block — whom do I credit?
 
 Every dataset here is built from reads other people generated, and the
 `README.txt` in each species directory has always said "please cite
-them". This is where that sentence becomes actual citations.
+them". This block lists the BioProjects those reads came from.
 
-Rendered from the curated files in `references/`, so it is offline and
-deterministic like everything else. A BioProject nobody has reviewed
-renders as a row with no citation rather than being hidden: the gap is
-the thing that gets it filled, and the coverage line counts against it.
+Which study generated each BioProject's reads is established in the
+species' sample review and published with its sample QC package; the
+package-aware rendering adds those papers. A species without a package
+gets project links only: the BioProject citation framework that used to
+attach papers here (`congen citations`) is retired.
 
 Withheld entirely when gate B fails — see `gate.Provenance`. The two
 blocked renderings differ because a missing list and a wrong one are
@@ -16,8 +17,6 @@ list with a warning above it still gets copy-pasted.
 """
 
 from __future__ import annotations
-
-from congen.core.metadata.citations import DOI_URL, Status
 
 from ..format import alert, sentence_list
 from ..gate import Provenance
@@ -86,53 +85,29 @@ def _dataset_line(context: Context) -> str:
     )
 
 
+NCBI_BIOPROJECT = "https://www.ncbi.nlm.nih.gov/bioproject/"
+
+
+def _ordered(counts: dict[str, int]) -> list[str]:
+    return sorted(counts, key=lambda p: (-counts[p], p))
+
+
+def _project_head(project: str, samples: int, title: str = "") -> str:
+    weight = f"{samples} sample{'' if samples == 1 else 's'}"
+    head = f"- **[{project}]({NCBI_BIOPROJECT}{project})** · {weight}"
+    return head + (f" · {title}" if title else "")
+
+
 def _bioprojects(context: Context) -> list[str]:
     counts = context.bioprojects()
     if not counts:
         return ["*No contributing BioProjects are recorded for this species.*"]
-
-    index = context.citations
-    ordered = sorted(counts, key=lambda p: (-counts[p], p))
-    lines = [_coverage(context, counts), ""]
-
-    for project in ordered:
-        entry = index.get(project) if index else None
-        samples = counts[project]
-        weight = f"{samples} sample{'' if samples == 1 else 's'}"
-        title = (entry.title if entry else "") or ""
-        head = f"- **[{project}](https://www.ncbi.nlm.nih.gov/bioproject/{project})** · {weight}"
-        if title:
-            head += f" · {title}"
-        lines.append(head)
-
-        if entry and entry.status is Status.CONFIRMED and entry.dois:
-            for doi in entry.dois:
-                reference = entry.reference(doi) or doi
-                lines.append(f"  - {reference} [{doi}]({DOI_URL}{doi})")
-        elif entry and entry.status is Status.NOT_FOUND:
-            lines.append("  - *no publication found*")
-        else:
-            lines.append("  - *citation not yet reviewed*")
-    return lines
-
-
-def _coverage(context: Context, counts: dict[str, int]) -> str:
-    """The honesty metric, and the thing that gets the gaps filled.
-
-    Measured in samples as well as BioProjects, because one uncited
-    project carrying forty samples matters more than one carrying a
-    single sample.
-    """
-    index = context.citations
-    cited = [p for p in counts if index and index.get(p).is_citable]
-    total_samples = sum(counts.values())
-    cited_samples = sum(counts[p] for p in cited)
-    if not total_samples:
-        return f"Citations are recorded for {len(cited)} of {len(counts)} BioProjects."
-    return (
-        f"Citations are recorded for {cited_samples} of {total_samples} samples "
-        f"({len(cited)} of {len(counts)} BioProjects)."
-    )
+    lines = [_project_head(project, counts[project]) for project in _ordered(counts)]
+    return lines + [
+        "",
+        "Which studies generated these reads is recorded when the species' "
+        "sample review is published.",
+    ]
 
 
 def _pipeline(context: Context) -> str:
@@ -143,7 +118,7 @@ def _pipeline(context: Context) -> str:
     `pending` and a human fills it. Saying so keeps the gap visible; a
     document that simply omitted the pipeline would let it stay missing.
     """
-    tools = context.citations.tools if context.citations else {}
+    tools = context.tools
     citable = [tools[key] for key in PIPELINE_TOOLS if key in tools and tools[key].is_citable]
     if citable:
         return "Pipeline: " + "; ".join(

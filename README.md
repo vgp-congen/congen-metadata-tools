@@ -6,18 +6,16 @@ and the snpArcher outputs published on GenomeArk.
 
 Design documents: [`docs/validator-design.md`](docs/validator-design.md) for the
 shared architecture and `congen validate`;
-[`docs/readme-design.md`](docs/readme-design.md) for `congen readme` and
-`congen citations`.
+[`docs/readme-design.md`](docs/readme-design.md) for `congen readme`.
 
 ## Status
 
-Four tools, all built.
+Three tools.
 
 | Tool | What it does | Writes |
 |---|---|---|
 | `congen validate` | cross-checks the metadata against GenomeArk. Checks over tiers 0–4, plus tier 5 behind `--check-sra`, and `G020`/`G021` at corpus level | validation reports, behind `--write-reports` |
 | `congen readme` | harvests GenomeArk, NCBI, the QC tables and SRA into `dataset.json`, then renders a `README.md` per species | `dataset.json`, `README.md` |
-| `congen citations` | proposes publication citations for contributing BioProjects, and files the ones a human accepts | the review queue and the citation record |
 | `congen vgp-list` | refreshes the committed extract of the official VGP ordinal list, and reports how the corpus matches it | `references/vgp_ordinal_list.csv`, behind `--refresh` |
 
 Every generated file is **idempotent**: regenerating without an input change
@@ -35,19 +33,17 @@ timestamps.
 | `congen.core.report` | human / JSON / GitHub-annotation renderers |
 | `congen.core.metadata` | tolerant loaders, models, species discovery, VGP list |
 | `congen.core.metadata.writers` | round-trip YAML, managed blocks, atomic writes |
-| `congen.core.metadata.citations` | the citation review queue and settled record |
+| `congen.core.metadata.tool_citations` | pipeline and assembly credit, `references/tool_citations.yaml` |
 | `congen.core.remote.headers` | VCF/BAM headers over HTTP Range, no htslib |
 | `congen.core.remote.genomeark` | anonymous S3 listing, zarr-aware |
 | `congen.core.remote.ncbi` | NCBI Datasets metadata and assembly reports |
-| `congen.core.remote.bioproject` | NCBI BioProject titles and submitters |
 | `congen.core.remote.qc` | snpArcher QC and callable-sites tables |
 | `congen.core.remote.sra` | NCBI SRA runinfo, batched and rate-limited |
-| `congen.core.remote.literature` | Europe PMC accession search |
-| `congen.core.remote.doi` | doi.org resolution, for typo-checking hand-typed DOIs |
 
-Not yet built: the References block of the generated README, which will render
-the curated citations rather than a placeholder. See
-[`docs/readme-design.md`](docs/readme-design.md), phase 5.
+`congen citations` (the BioProject citation queue, registry and DOI checks) was
+removed in 0.7.0. Which study generated each BioProject's reads is now
+established in the species' sample review and published with its sample QC
+package; see [Sample QC](#sample-qc) below.
 
 ## Usage
 
@@ -68,19 +64,6 @@ A README is rendered **in full** only when there is a complete, error-free
 dataset to describe; otherwise it is truncated to a heading and a verdict. Its
 References block is withheld separately, when the BioProject list is missing or
 known to be wrong. See `docs/readme-design.md`.
-
-### Citations
-
-```bash
-congen citations --report    # offline: progress, and what is left
-congen citations --propose   # network: look up newly-seen BioProjects
-congen citations --verify    # network: check accepted DOIs resolve
-congen citations --collect   # offline: file decided blocks into the record
-```
-
-Review by editing `references/citations-review.md` and **deleting the lines
-that are not true** — every line in it is a claim. Editing that file on GitHub
-makes each decision a commit.
 
 ### The VGP lists
 
@@ -170,8 +153,8 @@ python3 -m venv ~/.virtualenvs/congen && ~/.virtualenvs/congen/bin/pip install -
 
 ```
 src/congen/
-  core/          shared: access to congen-metadata, GenomeArk, NCBI, Europe PMC
-  tools/         validate/ readme/ citations/, registered via entry points
+  core/          shared: access to congen-metadata, GenomeArk, NCBI, SRA
+  tools/         validate/ readme/ vgp_list/, registered via entry points
 tests/
   fixtures/      real metadata files, 16 KiB header prefixes, golden documents
 ```
@@ -186,8 +169,6 @@ Core owns *access* to the data sources; tools own *interpretation*.
 | `CHECKS.md` | `validate --write-reports` | no |
 | `dataset.json` | `readme --refresh` | no |
 | `README.md` | `readme` | only below the `congen:end` marker |
-| `references/citations-review.md` | `citations --propose`/`--collect` | **yes — this is the review surface** |
-| `references/bioproject_citations.json` | `citations --collect`/`--verify` | no |
 | `references/tool_citations.yaml` | nobody | **yes** |
 
 A push to `congen-metadata` that touches source data rebuilds all of the "no"

@@ -24,7 +24,7 @@ not restated here.
 | Outlier flagging | **none** | the only available thresholds are not about samples — see Part 3 |
 | Depth distribution | pinned bucket ladder, empty edges trimmed | adaptive bucketing collapses heavy-tailed cohorts — see Part 3 |
 | GenomeArk browse links | none exist; the links block **is** the index | no browse UI covers `downstream_analyses/` — see Part 3 |
-| Citations source | curated file in the repo | live lookup resolves 8% and cannot be hand-corrected |
+| Citations source | the species' sample QC package (was: curated file in the repo, retired in 0.7.0) | the species review is the one authority for which study generated the reads |
 | Failure rendering | two document modes, one gated block | no per-block graceful degradation |
 | Block order | Validation, Description, Sample QC, References, Getting the data | the download block is the longest and least interesting first |
 | Supplementary facts | rendered only when they deviate; suppressed ones go to `<details>` | ten description rows buried the five that vary — see Part 1 |
@@ -805,6 +805,19 @@ This is why a block returns `(lines, refs)` rather than lines: any block can cit
 any file, and only the renderer knows where the definitions go. See Part 5.
 
 ## Part 4 — Citations
+
+> **Retired in 0.7.0.** `congen citations`, its review queue
+> (`references/citations-review.md`), its record
+> (`references/bioproject_citations.json`), the Europe PMC and doi.org
+> lookups and `CitationIndex` were removed. Which study generated a
+> BioProject's reads is now decided in the species' sample review
+> (sample-evidence-v2) and published in its sample QC package
+> (`sample_qc/publication.json`); the References block joins those paper
+> matches to the validated BioProject list. Gates A and B are unchanged, and a
+> paper match can never add a BioProject. A species without a package shows
+> project links only. Pipeline and assembly credit still comes from
+> `references/tool_citations.yaml`. This part is kept as the record of why the
+> framework existed and what was measured.
 
 ### Live lookup does not work — measured
 

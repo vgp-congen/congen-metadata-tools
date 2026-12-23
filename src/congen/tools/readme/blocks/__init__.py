@@ -17,8 +17,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from congen.core.metadata.citations import CitationIndex
 from congen.core.metadata.models import SpeciesMetadata
+from congen.core.metadata.tool_citations import ToolCitation
 from congen.core.metadata.vgp import VgpReferenceList
 from congen.core.validation_record import ValidationRecord
 
@@ -36,9 +36,9 @@ class Context:
     verdict: Verdict
     record: ValidationRecord | None = None
     vgp: VgpReferenceList | None = None
-    #: The curated citations, read from the two files in `references/`.
+    #: Pipeline and assembly credit, `references/tool_citations.yaml`.
     #: Local, so rendering stays offline.
-    citations: CitationIndex | None = None
+    tools: dict[str, ToolCitation] = field(default_factory=dict)
     #: The species' committed sample QC (`sample_qc.tsv`). `None` until
     #: someone has done it for this species.
     sample_qc: SampleQc | None = None

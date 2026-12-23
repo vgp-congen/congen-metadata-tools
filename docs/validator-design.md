@@ -34,13 +34,12 @@ congen-metadata-tools/
         qc.py                    snpArcher QC/callable-sites table readers
         ncbi.py                  datasets API + assembly_report.txt
         sra.py                   NCBI SRA runinfo (run → biosample, bioproject)
-        literature.py            study → publication lookup (citations tool)
       report/render.py           human / json / github renderers
       cli.py                     `congen` dispatcher
     tools/
       validate/                  Part 2
       readme/                    readme-design.md
-      citations/                 readme-design.md, Part 4
+      vgp_list/                  the VGP ordinal list extract
   tests/fixtures/                recorded responses; the suite runs offline
 ```
 
@@ -63,7 +62,6 @@ With two concrete tools the shared surface is no longer guesswork:
 | `remote/qc.py` | `S005` sample list | **coverage range, het, missingness** | status |
 | `remote/ncbi.py` | reference identity | assembly name, organism | sheet builder |
 | `remote/sra.py` | `E001`–`E003`, `R017` | run counts, study titles | sheet builder |
-| `remote/literature.py` | — | — | `citations`: proposes citation rows |
 | `findings.py`, `report/` | primary consumer | diagnostics while generating | all |
 | `http.py`, `cache.py` | all remote | all remote | all |
 
@@ -737,9 +735,10 @@ pass, and they are worth recording here because each was argued for at the time:
    NCBI `elink`.** Measured on 25 sampled bioprojects, `elink` resolves 2 to a
    publication; Europe PMC full-text accession search resolves 17. Citations
    therefore live in a human-curated file in `congen-metadata/references/`, and
-   `literature.py` only *proposes* rows for it from a separate `congen citations`
-   tool. This also answers the old open question about what a dataset's citable
-   reference is: whatever a human confirms.
+   `literature.py` only *proposed* rows for it from a separate `congen citations`
+   tool. (Both were removed in 0.7.0: source papers now come from each species'
+   sample review, published in its sample QC package. See readme-design.md,
+   Part 4.)
 
 The determinism requirement in the sketch survived unchanged, and is now sharper
 — `dataset.json` is committed, so rendering is a pure offline function and
